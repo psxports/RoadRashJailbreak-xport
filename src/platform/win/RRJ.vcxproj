@@ -9,6 +9,14 @@
       <Configuration>Release</Configuration>
       <Platform>Win32</Platform>
     </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
@@ -37,8 +45,10 @@
     <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.props" />
   </ImportGroup>
   <PropertyGroup>
+    <NativeArch Condition="'$(Platform)'=='Win32'">x86</NativeArch>
+    <NativeArch Condition="'$(Platform)'=='x64'">x64</NativeArch>
     <OutDir>$(ProjectDir)..\..\..\bin\</OutDir>
-    <IntDir>$(ProjectDir)..\..\..\_build\x86\$(Configuration)\</IntDir>
+    <IntDir>$(ProjectDir)..\..\..\_build\$(NativeArch)\$(Configuration)\</IntDir>
     <TargetName Condition="'$(Configuration)'=='Debug'">RRJ_debug</TargetName>
     <TargetName Condition="'$(Configuration)'=='Release'">RRJ</TargetName>
     <LinkIncremental>false</LinkIncremental>
@@ -63,15 +73,17 @@
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <CompileAs>CompileAsC</CompileAs>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
-      <PreprocessorDefinitions Condition="'$(Configuration)'=='Debug'">GAPI_OGL;_CRT_SECURE_NO_WARNINGS;_WINSOCKAPI_;XPORT_GAME_GPU_GUEST_DISPATCH=1;WND_TITLE="Road Rash: Jailbreak (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <PreprocessorDefinitions Condition="'$(Configuration)'=='Release'">GAPI_OGL;_CRT_SECURE_NO_WARNINGS;_WINSOCKAPI_;XPORT_GAME_GPU_GUEST_DISPATCH=1;WND_TITLE="Road Rash: Jailbreak (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Debug'">GAPI_OGL;_CRT_SECURE_NO_WARNINGS;_WINSOCKAPI_;XPORT_ASSERT_ALWAYS=1;WND_TITLE="Road Rash: Jailbreak (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Release'">GAPI_OGL;_CRT_SECURE_NO_WARNINGS;_WINSOCKAPI_;XPORT_ASSERT_ALWAYS=1;WND_TITLE="Road Rash: Jailbreak (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\..;$(ProjectDir)..\..\..\..\xport\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <ProgramDataBaseFileName>$(IntDir)RRJ-compile.pdb</ProgramDataBaseFileName>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <TargetMachine>MachineX86</TargetMachine>
-      <BaseAddress>0x02000000</BaseAddress>
+      <TargetMachine Condition="'$(Platform)'=='Win32'">MachineX86</TargetMachine>
+      <TargetMachine Condition="'$(Platform)'=='x64'">MachineX64</TargetMachine>
+      <BaseAddress Condition="'$(Platform)'=='Win32'">0x02000000</BaseAddress>
+      <BaseAddress Condition="'$(Platform)'=='x64'">0x140000000</BaseAddress>
       <RandomizedBaseAddress>false</RandomizedBaseAddress>
       <EnableCOMDATFolding Condition="'$(Configuration)'=='Debug'">false</EnableCOMDATFolding>
       <EnableCOMDATFolding Condition="'$(Configuration)'=='Release'">true</EnableCOMDATFolding>
@@ -100,24 +112,23 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\rrj_runtime.c" />
-    <ClCompile Include="..\..\game.c">
+    <ClCompile Include="..\..\runtime.c" />
+    <ClCompile Include="..\..\session.c">
       <WholeProgramOptimization>false</WholeProgramOptimization>
     </ClCompile>
-    <ClCompile Include="..\..\wip.c" />
-    <ClCompile Include="..\..\fixed_math.c" />
-    <ClCompile Include="..\..\psx_memory.c" />
-    <ClCompile Include="..\..\packet.c" />
-    <ClCompile Include="..\..\flare.c" />
-    <ClCompile Include="..\..\first2_saved.c" />
-    <ClCompile Include="..\..\first2_dependencies.c" />
-    <ClCompile Include="..\..\first2_runtime_dependencies.c" />
-    <ClCompile Include="..\..\first2_camera_dependencies.c" />
-    <ClCompile Include="..\..\first2_camera_surface.c" />
-    <ClCompile Include="..\..\first2_render_dependencies.c" />
-    <ClCompile Include="..\..\solo_resource_dependencies.c" />
-    <ClCompile Include="..\..\solo_file_dependencies.c" />
-    <ClCompile Include="..\..\solo_resource_complete.c" />
+    <ClCompile Include="..\..\common.c" />
+    <ClCompile Include="..\..\model.c" />
+    <ClCompile Include="..\..\geometry.c" />
+    <ClCompile Include="..\..\track_map.c" />
+    <ClCompile Include="..\..\road_route.c" />
+    <ClCompile Include="..\..\render.c" />
+    <ClCompile Include="..\..\resource_stream.c" />
+    <ClCompile Include="..\..\scene_resources.c" />
+    <ClCompile Include="..\..\scene_render.c" />
+    <ClCompile Include="..\..\resource_io.c" />
+    <ClCompile Include="..\..\audio_stream.c" />
+    <ClCompile Include="..\..\audio.c" />
+    <ClCompile Include="..\..\effects.c" />
     <ClCompile Include="..\..\..\..\xport\src\psx_press.c" />
     <ClCompile Include="..\..\..\..\xport\src\psx_stream.c" />
     <ClCompile Include="..\..\..\..\xport\src\vid_ogl.c" />
@@ -127,7 +138,7 @@
     </ClCompile>
     <ClCompile Include="..\..\..\..\xport\src\psx.c">
       <ObjectFileName>$(IntDir)xport_psx.obj</ObjectFileName>
-      <ForcedIncludeFiles>$(ProjectDir)..\..\sdk_build_stubs.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <ForcedIncludeFiles>$(ProjectDir)..\..\common.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\..\..\xport\src\psx_gpu.c">
       <ObjectFileName>$(IntDir)xport_psx_gpu.obj</ObjectFileName>
@@ -136,212 +147,77 @@
     </ClCompile>
     <ClCompile Include="..\..\..\..\xport\src\psx_spu.c">
       <ObjectFileName>$(IntDir)xport_psx_spu.obj</ObjectFileName>
-      <ForcedIncludeFiles>$(ProjectDir)..\..\sdk_build_stubs.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <ForcedIncludeFiles>$(ProjectDir)..\..\common.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\..\..\..\xport\src\psx_xa.c">
       <ObjectFileName>$(IntDir)xport_psx_xa.obj</ObjectFileName>
     </ClCompile>
     <ClCompile Include="..\..\..\..\xport\src\xport_trace.c" />
-    <ClCompile Include="..\..\gpu.c" />
-    <ClCompile Include="..\..\race_step.c" />
-    <ClCompile Include="..\..\race_global.c" />
-    <ClCompile Include="..\..\race_services.c" />
-    <ClCompile Include="..\..\race_frame.c" />
-    <ClCompile Include="..\..\race_leaf.c" />
-    <ClCompile Include="..\..\race_coverage_batch_001.c" />
-    <ClCompile Include="..\..\race_input_audit_batch_001.c" />
-    <ClCompile Include="..\..\race_bodyless_batch_001.c" />
-    <ClCompile Include="..\..\race_bodyless_batch_002.c" />
-    <ClCompile Include="..\..\race_bodyless_batch_003.c" />
-    <ClCompile Include="..\..\race_bodyless_batch_004.c" />
-    <ClCompile Include="..\..\race_bodyless_batch_005.c" />
-    <ClCompile Include="..\..\race_bodyless_batch_006.c" />
-    <ClCompile Include="..\..\race_bodyless_batch_007.c" />
-    <ClCompile Include="..\..\sdk_guest_bindings.c" />
-    <ClCompile Include="..\..\race_bodyless_batch_008.c" />
-    <ClCompile Include="..\..\race_leaf_frontier.c" />
-    <ClCompile Include="..\..\race_leaf_batch_000.c" />
-    <ClCompile Include="..\..\race_leaf_batch_001.c" />
-    <ClCompile Include="..\..\race_leaf_batch_002.c" />
-    <ClCompile Include="..\..\race_leaf_batch_003.c" />
-    <ClCompile Include="..\..\race_leaf_batch_004.c" />
-    <ClCompile Include="..\..\game_main.c" />
-    <ClCompile Include="..\..\game_batch1.c" />
-    <ClCompile Include="..\..\game_batch2.c" />
-    <ClCompile Include="..\..\game_batch3.c" />
-    <ClCompile Include="..\..\game_batch4.c" />
-    <ClCompile Include="..\..\game_batch5.c" />
-    <ClCompile Include="..\..\game_batch6.c" />
-    <ClCompile Include="..\..\game_batch7.c" />
-    <ClCompile Include="..\..\game_batch8.c" />
-    <ClCompile Include="..\..\game_batch9.c" />
-    <ClCompile Include="..\..\draft_quick_01_1.c" />
-    <ClCompile Include="..\..\draft_quick_02_1.c" />
-    <ClCompile Include="..\..\draft_quick_03_1.c" />
-    <ClInclude Include="..\..\draft_quick.h" />
-    <ClCompile Include="..\..\game_motion.c" />
-    <ClInclude Include="..\..\game_main.h" />
-    <ClCompile Include="..\..\race_leaf_80080D1C.c" />
-    <ClCompile Include="..\..\race_leaf_batch_005.c" />
-    <ClCompile Include="..\..\race_leaf_batch_006.c" />
-    <ClCompile Include="..\..\race_leaf_batch_007.c" />
-    <ClCompile Include="..\..\race_leaf_800AF3B0.c" />
-    <ClCompile Include="..\..\race_global_800B8020.c" />
-    <ClCompile Include="..\..\race_global_8009E8A4.c" />
-    <ClCompile Include="..\..\race_global_8009D004.c" />
-    <ClCompile Include="..\..\race_global_8008C45C.c" />
-    <ClCompile Include="..\..\rrj_cd_transport.c" />
-    <ClCompile Include="..\..\race_audio_frontier.c" />
-    <ClCompile Include="..\..\race_pause.c" />
-    <ClCompile Include="..\..\race_pause_frontier.c" />
-    <ClCompile Include="..\..\menu_navigation.c" />
-    <ClCompile Include="..\..\audio.c" />
+    <ClCompile Include="..\..\race.c" />
+    <ClCompile Include="..\..\collision.c" />
+    <ClCompile Include="..\..\race_hud.c" />
+    <ClCompile Include="..\..\environment.c" />
+    <ClCompile Include="..\..\actors.c" />
+    <ClCompile Include="..\..\rider_peer.c" />
+    <ClCompile Include="..\..\mission_placements.c" />
+    <ClCompile Include="..\..\rider_contact.c" />
+    <ClCompile Include="..\..\rider_dynamics.c" />
+    <ClCompile Include="..\..\rider.c" />
+    <ClCompile Include="..\..\rider_combat.c" />
+    <ClCompile Include="..\..\animation.c" />
+    <ClInclude Include="..\..\geometry.h" />
+    <ClInclude Include="..\..\track_map.h" />
+    <ClInclude Include="..\..\effects.h" />
+    <ClInclude Include="..\..\actors.h" />
+    <ClInclude Include="..\..\scene_resources.h" />
+    <ClCompile Include="..\..\menu.c" />
+    <ClCompile Include="..\..\race_audio.c" />
     <ClCompile Include="..\..\menu_input.c" />
-    <ClCompile Include="..\..\submenu.c" />
-    <ClCompile Include="..\..\menu_flags.c" />
-    <ClCompile Include="..\..\menu_reset.c" />
-    <ClCompile Include="..\..\menu_draw.c" />
-    <ClCompile Include="..\..\menu_sprite.c" />
-    <ClCompile Include="..\..\resource_lookup.c" />
-    <ClCompile Include="..\..\resource.c" />
-    <ClCompile Include="..\..\font.c" />
-    <ClCompile Include="..\..\menu_item.c" />
-    <ClCompile Include="..\..\menu_hint.c" />
-    <ClCompile Include="..\..\entry_kind.c" />
-    <ClCompile Include="..\..\resource_record.c" />
-    <ClCompile Include="..\..\menu_center.c" />
-    <ClCompile Include="..\..\menu_info.c" />
-    <ClCompile Include="..\..\word_wrap.c" />
-    <ClCompile Include="..\..\text_id.c" />
-    <ClCompile Include="..\..\info_panel.c" />
-    <ClCompile Include="..\..\menu_video.c" />
+    <ClCompile Include="..\..\save.c" />
+    <ClCompile Include="..\..\rider_events.c" />
+    <ClCompile Include="..\..\rider_motion.c" />
+    <ClCompile Include="..\..\rider_body.c" />
+    <ClCompile Include="..\..\ambient_actors.c" />
+    <ClCompile Include="..\..\passing_actors.c" />
+    <ClCompile Include="..\..\arena_actors.c" />
+    <ClCompile Include="..\..\camera.c" />
+    <ClCompile Include="..\..\menu_entries.c" />
     <ClCompile Include="..\..\menu_render.c" />
-    <ClCompile Include="..\..\resource_select.c" />
-    <ClCompile Include="..\..\resource_groups.c" />
-    <ClCompile Include="..\..\resource_value.c" />
-    <ClCompile Include="..\..\resource_next.c" />
-    <ClCompile Include="..\..\resource_apply.c" />
-    <ClCompile Include="..\..\menu_first.c" />
-    <ClCompile Include="..\..\resource_refresh.c" />
-    <ClCompile Include="..\..\menu_update.c" />
-    <ClCompile Include="..\..\menu_frame.c" />
-    <ClCompile Include="..\..\menu_transition.c" />
-    <ClCompile Include="..\..\pad.c" />
-    <ClCompile Include="..\..\pad_service.c" />
-    <ClCompile Include="..\..\menu_latch.c" />
+    <ClCompile Include="..\..\menu_assets.c" />
+    <ClCompile Include="..\..\resource_decoder.c" />
+    <ClCompile Include="..\..\font.c" />
+    <ClCompile Include="..\..\video.c" />
     <ClCompile Include="..\..\input.c" />
-    <ClCompile Include="..\..\vblank.c" />
-    <ClCompile Include="..\..\audio_flush.c" />
-    <ClCompile Include="..\..\menu_cleanup.c" />
-    <ClCompile Include="..\..\menu_loop.c" />
-    <ClCompile Include="..\..\music_stop.c" />
-    <ClCompile Include="..\..\music_start.c" />
-    <ClCompile Include="..\..\attract.c" />
-    <ClCompile Include="..\..\menu_phase.c" />
-    <ClCompile Include="..\..\video_stop.c" />
-    <ClCompile Include="..\..\screen.c" />
-    <ClCompile Include="..\..\screen_env.c" />
-    <ClCompile Include="..\..\video_phase.c" />
-    <ClCompile Include="..\..\video_tick.c" />
-    <ClCompile Include="..\..\video_preview.c" />
-    <ClCompile Include="..\..\rrj_ea_vlc.c" />
-    <ClCompile Include="..\..\rrj_ea_frame.c" />
-    <ClCompile Include="..\..\rrj_fmv.c" />
-    <ClCompile Include="..\..\rrj_menu_fmv.c" />
     <ClCompile Include="..\..\..\..\xport\src\xport_fmv.c" />
     <ClCompile Include="..\..\..\..\xport\src\psx_vlc.c" />
-    <ClCompile Include="..\..\spu.c" />
-    <ClCompile Include="..\..\menu.c" />
-    <ClCompile Include="..\..\dummy.c" />
-  </ItemGroup>
+    </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\..\fixed_math.h" />
-    <ClInclude Include="..\..\types.h" />
-    <ClInclude Include="..\..\race_leaf.h" />
-    <ClInclude Include="..\..\race_leaf_frontier.h" />
-    <ClInclude Include="..\..\race_leaf_batch_000.h" />
-    <ClInclude Include="..\..\race_leaf_batch_001.h" />
-    <ClInclude Include="..\..\race_leaf_batch_002.h" />
-    <ClInclude Include="..\..\race_leaf_batch_003.h" />
-    <ClInclude Include="..\..\race_leaf_batch_004.h" />
-    <ClInclude Include="..\..\race_leaf_80080D1C.h" />
-    <ClInclude Include="..\..\race_leaf_batch_005.h" />
-    <ClInclude Include="..\..\race_leaf_batch_006.h" />
-    <ClInclude Include="..\..\race_leaf_batch_007.h" />
-    <ClInclude Include="..\..\race_leaf_800AF3B0.h" />
-    <ClInclude Include="..\..\race_global_800B8020.h" />
-    <ClInclude Include="..\..\race_global_8009E8A4.h" />
-    <ClInclude Include="..\..\race_global_8009D004.h" />
-    <ClInclude Include="..\..\race_global_8008C45C.h" />
-    <ClInclude Include="..\..\race_audio_frontier.h" />
-    <ClInclude Include="..\..\race_pause_frontier.h" />
-    <ClInclude Include="..\..\psx_memory.h" />
-    <ClInclude Include="..\..\packet.h" />
-    <ClInclude Include="..\..\flare.h" />
+    <ClInclude Include="..\..\common.h" />
+    <ClInclude Include="..\..\resource_io.h" />
+    <ClInclude Include="..\..\resource_stream.h" />
+    <ClInclude Include="..\..\rider.h" />
+    <ClInclude Include="..\..\road_route.h" />
+    <ClInclude Include="..\..\scene_render.h" />
+    <ClInclude Include="..\..\model.h" />
+    <ClInclude Include="..\..\audio_stream.h" />
+    <ClInclude Include="..\..\audio.h" />
+    <ClInclude Include="..\..\runtime.h" />
+    <ClInclude Include="..\..\render.h" />
     <ClInclude Include="..\..\..\..\xport\src\xport_trace.h" />
     <ClInclude Include="..\..\..\..\xport\src\psx.h" />
     <ClInclude Include="..\..\..\..\xport\src\psx_gpu.h" />
     <ClInclude Include="..\..\..\..\xport\src\psx_spu.h" />
-    <ClInclude Include="..\..\gpu.h" />
-    <ClInclude Include="..\..\first2_camera_dependencies.h" />
-    <ClInclude Include="..\..\solo_resource_dependencies.h" />
-    <ClInclude Include="..\..\solo_file_dependencies.h" />
-    <ClInclude Include="..\..\solo_resource_complete.h" />
-    <ClInclude Include="..\..\first2_camera_surface.h" />
-    <ClInclude Include="..\..\first2_render_dependencies.h" />
-    <ClInclude Include="..\..\menu_navigation.h" />
-    <ClInclude Include="..\..\audio.h" />
-    <ClInclude Include="..\..\menu_input.h" />
-    <ClInclude Include="..\..\submenu.h" />
-    <ClInclude Include="..\..\menu_flags.h" />
-    <ClInclude Include="..\..\menu_reset.h" />
-    <ClInclude Include="..\..\menu_draw.h" />
-    <ClInclude Include="..\..\menu_sprite.h" />
-    <ClInclude Include="..\..\resource_lookup.h" />
-    <ClInclude Include="..\..\resource.h" />
-    <ClInclude Include="..\..\font.h" />
-    <ClInclude Include="..\..\menu_item.h" />
-    <ClInclude Include="..\..\menu_hint.h" />
-    <ClInclude Include="..\..\entry_kind.h" />
-    <ClInclude Include="..\..\resource_record.h" />
-    <ClInclude Include="..\..\menu_center.h" />
-    <ClInclude Include="..\..\menu_info.h" />
-    <ClInclude Include="..\..\word_wrap.h" />
-    <ClInclude Include="..\..\text_id.h" />
-    <ClInclude Include="..\..\info_panel.h" />
-    <ClInclude Include="..\..\menu_video.h" />
-    <ClInclude Include="..\..\menu_render.h" />
-    <ClInclude Include="..\..\resource_select.h" />
-    <ClInclude Include="..\..\resource_groups.h" />
-    <ClInclude Include="..\..\resource_value.h" />
-    <ClInclude Include="..\..\resource_next.h" />
-    <ClInclude Include="..\..\resource_apply.h" />
-    <ClInclude Include="..\..\menu_first.h" />
-    <ClInclude Include="..\..\resource_refresh.h" />
-    <ClInclude Include="..\..\menu_update.h" />
-    <ClInclude Include="..\..\menu_frame.h" />
-    <ClInclude Include="..\..\menu_transition.h" />
-    <ClInclude Include="..\..\pad.h" />
-    <ClInclude Include="..\..\pad_service.h" />
-    <ClInclude Include="..\..\menu_latch.h" />
-    <ClInclude Include="..\..\input.h" />
-    <ClInclude Include="..\..\vblank.h" />
-    <ClInclude Include="..\..\audio_flush.h" />
-    <ClInclude Include="..\..\menu_cleanup.h" />
-    <ClInclude Include="..\..\menu_loop.h" />
-    <ClInclude Include="..\..\music_stop.h" />
-    <ClInclude Include="..\..\music_start.h" />
-    <ClInclude Include="..\..\attract.h" />
-    <ClInclude Include="..\..\menu_phase.h" />
-    <ClInclude Include="..\..\video_stop.h" />
-    <ClInclude Include="..\..\screen.h" />
-    <ClInclude Include="..\..\screen_env.h" />
-    <ClInclude Include="..\..\video_phase.h" />
-    <ClInclude Include="..\..\video_tick.h" />
-    <ClInclude Include="..\..\video_preview.h" />
-    <ClInclude Include="..\..\spu.h" />
     <ClInclude Include="..\..\menu.h" />
-    <ClInclude Include="..\..\dummy.h" />
+    <ClInclude Include="..\..\race_audio.h" />
+    <ClInclude Include="..\..\menu_input.h" />
+    <ClInclude Include="..\..\menu_render.h" />
+    <ClInclude Include="..\..\menu_assets.h" />
+    <ClInclude Include="..\..\resource_decoder.h" />
+    <ClInclude Include="..\..\font.h" />
+    <ClInclude Include="..\..\video.h" />
+    <ClInclude Include="..\..\input.h" />
+    <ClInclude Include="..\..\arena_actors.h" />
+    <ClInclude Include="..\..\race.h" />
     <ClInclude Include="..\..\..\..\xport\src\xport.h" />
   </ItemGroup>
   <ItemGroup>
@@ -351,18 +227,18 @@
   <PropertyGroup Label="XportTemplateSync">
     <UseXcrt Condition="'$(UseXcrt)'==''">true</UseXcrt>
     <XcrtEnabled>false</XcrtEnabled>
-    <XcrtEnabled Condition="'$(Configuration)|$(Platform)'=='Release|Win32' and '$(UseXcrt)'=='true'">true</XcrtEnabled>
+    <XcrtEnabled Condition="'$(Configuration)'=='Release' and '$(UseXcrt)'=='true'">true</XcrtEnabled>
     <OutDir>$(ProjectDir)..\..\..\bin\</OutDir>
-    <IntDir>$(ProjectDir)..\..\..\_build\x86\$(Configuration)\</IntDir>
+    <IntDir>$(ProjectDir)..\..\..\_build\$(NativeArch)\$(Configuration)\</IntDir>
     <LinkIncremental>false</LinkIncremental>
     <LocalDebuggerWorkingDirectory>$(OutDir)</LocalDebuggerWorkingDirectory>
     <LocalDebuggerCommand>$(TargetPath)</LocalDebuggerCommand>
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="XportTemplateSync">
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="XportTemplateSync">
     <TargetName>RRJ_debug</TargetName>
   </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="XportTemplateSync">
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'" Label="XportTemplateSync">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <TreatWarningAsError>true</TreatWarningAsError>
@@ -383,12 +259,12 @@
       <AdditionalDependencies>opengl32.lib;user32.lib;gdi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="XportTemplateSync">
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="XportTemplateSync">
     <TargetName>RRJ</TargetName>
     <GenerateManifest>false</GenerateManifest>
     <WholeProgramOptimization>true</WholeProgramOptimization>
   </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="XportTemplateSync">
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'" Label="XportTemplateSync">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <TreatWarningAsError>true</TreatWarningAsError>
@@ -410,6 +286,8 @@
       <BasicRuntimeChecks>Default</BasicRuntimeChecks>
     </ClCompile>
     <Link>
+      <StackReserveSize>1048576</StackReserveSize>
+      <StackCommitSize>1048576</StackCommitSize>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>false</GenerateDebugInformation>
       <ImportLibrary>$(IntDir)RRJ.lib</ImportLibrary>
@@ -417,13 +295,13 @@
       <OptimizeReferences>true</OptimizeReferences>
       <RandomizedBaseAddress>false</RandomizedBaseAddress>
       <FixedBaseAddress>true</FixedBaseAddress>
-      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+      <ImageHasSafeExceptionHandlers Condition="'$(Platform)'=='Win32'">false</ImageHasSafeExceptionHandlers>
       <GenerateManifest>false</GenerateManifest>
       <DataExecutionPrevention>true</DataExecutionPrevention>
       <AdditionalDependencies>opengl32.lib;user32.lib;gdi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="XportTemplateSync">
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'" Label="XportTemplateSync">
     <ClCompile>
       <PreprocessorDefinitions>XPORT_DISABLE_FUNCTION_MARKERS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
@@ -459,9 +337,22 @@
   </ImportGroup>
   <ItemGroup>
     <MASM Include="..\..\..\..\xport\src\platform\win\xcrt_x86.asm">
-      <ExcludedFromBuild Condition="'$(XcrtEnabled)'!='true'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(XcrtEnabled)'!='true' or '$(Platform)'!='Win32'">true</ExcludedFromBuild>
     </MASM>
-    <ClCompile Include="..\..\game_link_stubs.c" />
-    <ClCompile Include="..\..\rrj_data.c" />
+    <MASM Include="..\..\..\..\xport\src\platform\win\xcrt_x64.asm">
+      <ExcludedFromBuild Condition="'$(XcrtEnabled)'!='true' or '$(Platform)'!='x64'">true</ExcludedFromBuild>
+    </MASM>
+    <ClCompile Include="..\..\race_ui.c" />
+
+    <ClCompile Include="..\..\traffic.c" />
   </ItemGroup>
-</Project>
+  <Target Name="XportSelectNativeArch" BeforeTargets="PrepareForBuild">
+    <ReadLinesFromFile File="$(ProjectDir)..\..\..\_build\native-$(Configuration).arch" Condition="Exists('$(ProjectDir)..\..\..\_build\native-$(Configuration).arch')">
+      <Output TaskParameter="Lines" PropertyName="PreviousNativeArch" />
+    </ReadLinesFromFile>
+    <Delete Files="$(TargetPath)" Condition="'$(PreviousNativeArch)'!='$(NativeArch)' And Exists('$(TargetPath)')" />
+  </Target>
+  <Target Name="XportRecordNativeArch" AfterTargets="Link">
+    <WriteLinesToFile File="$(ProjectDir)..\..\..\_build\native-$(Configuration).arch" Lines="$(NativeArch)" Overwrite="true" />
+  </Target>
+<ItemGroup><ClInclude Include="..\..\ambient_actors.h" /><ClInclude Include="..\..\animation.h" /><ClInclude Include="..\..\camera.h" /><ClInclude Include="..\..\collision.h" /><ClInclude Include="..\..\environment.h" /><ClInclude Include="..\..\menu_entries.h" /><ClInclude Include="..\..\mission_placements.h" /><ClInclude Include="..\..\passing_actors.h" /><ClInclude Include="..\..\race_hud.h" /><ClInclude Include="..\..\race_ui.h" /><ClInclude Include="..\..\rider_body.h" /><ClInclude Include="..\..\save.h" /><ClInclude Include="..\..\session.h" /><ClInclude Include="..\..\traffic.h" /></ItemGroup></Project>

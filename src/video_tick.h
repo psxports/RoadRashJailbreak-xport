@@ -1,5 +1,0 @@
-#ifndef RRJ_VIDEO_TICK_H
-#define RRJ_VIDEO_TICK_H
-#include "video_phase.h"
-uint32_t sub_8006DE5C(uint32_t menu);
-#endif

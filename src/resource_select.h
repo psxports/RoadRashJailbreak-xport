@@ -1,6 +1,0 @@
-#ifndef RRJ_RESOURCE_SELECT_H
-#define RRJ_RESOURCE_SELECT_H
-#include "psx_memory.h"
-uint32_t sub_800649BC(uint32_t resource);
-uint32_t sub_800680E8(uint32_t menu, uint32_t entry);
-#endif
