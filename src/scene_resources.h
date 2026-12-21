@@ -8,6 +8,8 @@
 #include "resource_io.h"
 #include "resource_stream.h"
 
+void scene_render_special_material(RESOURCE_MATERIAL *material);
+
 uint32 gamebin_load(void);
 
 /* Serialized placement fields stay live in their owning DATA cache block */
@@ -466,6 +468,7 @@ uint32 scene_resources_bind_selected_pages(uint32 group);
 uint32 scene_resources_bind_materials(uint32 mode, uint32 group);
 uint32 scene_resources_link_page(RESOURCE_PAGE *page, uint32 mode, uint32 group);
 struct ACTOR_SPATIAL;
+uint32 scene_render_surface_hull(const struct ACTOR_SPATIAL *spatial, const sint32 position[3], uint32 player, SCENE_SURFACE_HULL *hull, sint32 origin[3]);
 uint32 scene_query_surface_contact(struct ACTOR_SPATIAL *spatial, const uint32 view_distance[2], const sint32 position[3], sint32 output[3], sint16 normal_out[3], uint32 prior);
 
 #endif

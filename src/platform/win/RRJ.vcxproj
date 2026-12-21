@@ -113,6 +113,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\runtime.c" />
+    <ClCompile Include="..\..\hd.c" />
     <ClCompile Include="..\..\session.c">
       <WholeProgramOptimization>false</WholeProgramOptimization>
     </ClCompile>
@@ -355,4 +356,4 @@
   <Target Name="XportRecordNativeArch" AfterTargets="Link">
     <WriteLinesToFile File="$(ProjectDir)..\..\..\_build\native-$(Configuration).arch" Lines="$(NativeArch)" Overwrite="true" />
   </Target>
-<ItemGroup><ClInclude Include="..\..\ambient_actors.h" /><ClInclude Include="..\..\animation.h" /><ClInclude Include="..\..\camera.h" /><ClInclude Include="..\..\collision.h" /><ClInclude Include="..\..\environment.h" /><ClInclude Include="..\..\menu_entries.h" /><ClInclude Include="..\..\mission_placements.h" /><ClInclude Include="..\..\passing_actors.h" /><ClInclude Include="..\..\race_hud.h" /><ClInclude Include="..\..\race_ui.h" /><ClInclude Include="..\..\rider_body.h" /><ClInclude Include="..\..\save.h" /><ClInclude Include="..\..\session.h" /><ClInclude Include="..\..\traffic.h" /></ItemGroup></Project>
+<ItemGroup><ClInclude Include="..\..\hd.h" /><ClInclude Include="..\..\ambient_actors.h" /><ClInclude Include="..\..\animation.h" /><ClInclude Include="..\..\camera.h" /><ClInclude Include="..\..\collision.h" /><ClInclude Include="..\..\environment.h" /><ClInclude Include="..\..\menu_entries.h" /><ClInclude Include="..\..\mission_placements.h" /><ClInclude Include="..\..\passing_actors.h" /><ClInclude Include="..\..\race_hud.h" /><ClInclude Include="..\..\race_ui.h" /><ClInclude Include="..\..\rider_body.h" /><ClInclude Include="..\..\save.h" /><ClInclude Include="..\..\session.h" /><ClInclude Include="..\..\traffic.h" /></ItemGroup></Project>

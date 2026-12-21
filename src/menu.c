@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -130,7 +131,7 @@ static uint32 menu_init(void)
     menu_selection_state.previous_entry = 0;
     resource_selection_state.current_root = 0;
     menu_navigation_state.player = (uint8)0;
-    random = GetRCnt(0xF2000002) & 255;
+    random = runtime_frame_sample() & 255;
     random_seed((3305 * random) >> 6);
     for (attempt = 0; attempt < 200; ++attempt)
     {
@@ -179,6 +180,7 @@ static void menu_present(void)
     FUNCTION_MARKER(0x800803FC, "RASHCDF.BIN");
     uint32 sequence, index;
     uint32 *ot;
+    hd_ui_observe(menu_draw_state.primary_ot + 71);
     DrawOTag(menu_draw_state.primary_ot + 71);
     sequence = menu_draw_state.present_no + 1;
     index = sequence & 1;
@@ -320,6 +322,7 @@ static void menu_finish_iteration(void)
     count = resource_decode_queues.before_draw.count;
     if (count)
         resource_decode_dispatch(resource_decode_queues.before_draw.jobs, count);
+    hd_ui_observe(menu_draw_state.secondary_ot + 71);
     DrawOTag(menu_draw_state.secondary_ot + 71);
     menu_finish_transition();
     DrawSync(0);
@@ -336,12 +339,33 @@ static void menu_finish_iteration(void)
 static uint32 menu_run(void)
 {
     FUNCTION_MARKER(0x80080274, "RASHCDF.BIN");
+    runtime_loop_begin(2);
     while (cur_session->mode == 2)
     {
+        uint32 step, steps, fields_per_step;
         if (!runtime_frame())
+        {
+            runtime_loop_end();
             return 0;
-        menu_iteration();
+        }
+        fields_per_step = menu_video_state.transition_delay > 0 && menu_video_state.transition_delay < 128 ? 1 : (menu_video_state.flags & 1 ? 4 : 2);
+        steps = runtime_logic_steps(fields_per_step);
+        for (step = 0; step < steps && cur_session->mode == 2; ++step)
+        {
+            runtime_logic_begin_step();
+            menu_iteration();
+            if (!runtime_logic_end_step())
+                break;
+            if (fields_per_step != (menu_video_state.transition_delay > 0 && menu_video_state.transition_delay < 128 ? 1u : (menu_video_state.flags & 1 ? 4u : 2u)))
+                break;
+        }
+        if (!runtime_present())
+        {
+            runtime_loop_end();
+            return 0;
+        }
     }
+    runtime_loop_end();
     return 2;
 }
 
@@ -1647,7 +1671,8 @@ static uint32 menu_loading_draw_image(void)
         }
     }
     DrawSync(0);
-    VSync(0);
+    if (!runtime_loop_active())
+        VSync(0);
     screen_clear();
     render_set_viewport(0, 0, 384, 240);
     render_clear_ready();
@@ -1695,7 +1720,9 @@ static uint32 menu_loading_draw_image(void)
             resource_decode_dispatch(resource_decode_queues.before_draw.jobs, queue);
         resource_decode_queues.before_draw.count = 0;
         DrawSync(0);
-        VSync(0);
+        hd_ui_capture_end();
+        if (!runtime_loop_active())
+            VSync(0);
     }
     if (image_reservation)
         heap_release(image_reservation);

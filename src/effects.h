@@ -85,8 +85,8 @@ uint32 rider_has_boost_attachment(const struct RIDER_ACTOR *rider, uint32 side);
 
 uint32 effect_spawn_boost(struct RIDER_ACTOR *rider, uint32 side, uint32 kind);
 
-void effect_draw_part_glow(struct MODEL_BINDING *binding);
-void effect_draw_part_rect(struct MODEL_BINDING *binding);
+void effect_draw_part_glow(struct MODEL_BINDING *binding, uint32 player_index);
+void effect_draw_part_rect(struct MODEL_BINDING *binding, uint32 player_index);
 void effect_draw_cached_shadow(struct MODEL_BINDING *binding, uint32 player_index, const sint32 position[3], const sint16 direction[3]);
 void scene_queue_draw_effects(uint32 owner, uint32 player_index);
 
@@ -149,6 +149,8 @@ typedef struct EFFECT_TEXTURE
 } EFFECT_TEXTURE;
 
 extern EFFECT_TEXTURE effect_textures[EFFECT_TEXTURE_COUNT];
+const EFFECT_MODEL_ATTACHMENT *effect_render_attachment(const struct MODEL_BINDING *binding, const EFFECT *effect);
+uint32 effect_sprite_color(uint32 phase);
 
 void effect_draw_shadow(struct MODEL_BINDING *binding, uint32 player_index, const sint32 position[3], const sint16 direction[3]);
 uint32 effect_textures_load(uint8 *data, uint32 bytes);
@@ -219,5 +221,9 @@ uint32 flare_draw_fan(const XY *xy, const RGBC *color, uint32 *link);
 uint32 lens_flare_init(void);
 uint32 lens_flare_draw(const uint32 *point, uint32 *ordering_slot, uint32 player_index);
 uint32 lens_flare_readback(uint32 slot, const DRAWENV *draw);
+
+const sint32 *effect_render_offset(uint32 subtype);
+const UV *effect_render_uv(uint32 frame);
+sint32 effect_render_material(const struct MODEL_BINDING *binding);
 
 #endif

@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -99,6 +100,7 @@ static uint32 load_colors(const SCENE_COLOR_TABLE *color_table, uint16 texture_i
     texture_offset = texture_index - 256 & 65535;
     sun_state.texture_idx = (uint16)texture_offset;
     sun_state.texture_inverse = 256 - texture_offset;
+    hd_scene_invalidate_all();
     memcpy(scene_render.colors, color_table->colors, 1024);
     memcpy(scene_render.template_words, color_table->template_words, 128);
     shadow_green_bits = ((255 - (scene_render.colors[0] >> 8 & 255)) / 6) << 8;
@@ -1019,6 +1021,7 @@ SCENE_FACE_WORKSPACE scene_face_workspace;
 
 void scene_resources_reset(void)
 {
+    hd_scene_reset();
     scene_state = (SCENE_STATE){0};
     projected_workspace_release();
     projected_workspace.peak_count = 0;
@@ -1033,6 +1036,7 @@ static uint32 init(uint32 players)
     uint32 index;
 
     FUNCTION_MARKER(0x8005D63C, "RASHCDI.BIN");
+    hd_scene_reset();
     for (scene = scene_state.resources; scene != scene_state.resources + 24; ++scene)
     {
         scene->resource_id = 0xFFFFFFFF;
@@ -1086,6 +1090,11 @@ static void material_special(RESOURCE_MATERIAL *material)
     bits = resource_texture_layout(count)[8].page_flags;
     /* 8004CD84 / PsyQ getClut: arithmetic shift low six bits are identical. */
     material->clut = (((bits & 16) << 4) + cfg->y + quotient) << 6 | (((bits & 15) << 6) + cfg->x + remainder * cfg->column_stride) >> 4 & 63;
+}
+
+void scene_render_special_material(RESOURCE_MATERIAL *material)
+{
+    material_special(material);
 }
 
 static void material_add_uv(SCENE_FACE_HEADER *polygon, uint8 offset, unsigned quad)
@@ -1463,9 +1472,14 @@ uint32 scene_resource_uninstall(uint32 scene_id, uint32 payload_kind, uint32 gro
         if (resource->loaded_id == scene_id)
         {
             uint32 page_idx;
+            if (payload_kind == 9)
+                hd_scene_invalidate(resource);
+            else
+                hd_scene_retire(resource);
 
             if (payload_kind == 9)
             {
+                hd_scene_low_source_release(resource);
                 resource->low_faces = (SCENE_FACE_PAYLOAD){0};
                 resource->flags &= 0xFFFFFFA9;
             }
@@ -1529,6 +1543,7 @@ static uint32 bind_materials(SCENE_RESOURCE *resource, uint32 page_kind, uint32 
         return 0xFFFFFFFF;
     if (!(resource->flags & 16) && resource->flags & 3)
         resource->flags |= 16;
+    hd_scene_source_capture(resource, page_kind != 0);
     bound_flags = resource->flags & (page_kind ? 8 : 4);
     if (bound_flags)
         return bound_flags;
@@ -1553,6 +1568,7 @@ static uint32 bind_materials(SCENE_RESOURCE *resource, uint32 page_kind, uint32 
         if (!has_low_faces)
             return has_low_faces;
     }
+    hd_scene_invalidate(resource);
     for (page_idx = 0; page_idx < 2; ++page_idx)
     {
         pages[page_idx] = resource->page_refs[page_kind != 0][page_idx];
@@ -2319,6 +2335,15 @@ static uint32 find_surface_hull(const sint32 position[3], const sint16 direction
 missing:
     *selection = 0;
     return 0;
+}
+
+uint32 scene_render_surface_hull(const ACTOR_SPATIAL *spatial, const sint32 position[3], uint32 player, SCENE_SURFACE_HULL *hull, sint32 origin[3])
+{
+    XASSERT(spatial && position && hull && origin && player < 2);
+    uint32 selection = (uint32)spatial->collision.surface_result & 0x7ffu;
+    if (player)
+        selection |= 0x80000000u;
+    return find_surface_hull(position, spatial->direction.values, hull, origin, &selection);
 }
 
 uint32 scene_query_surface_contact(ACTOR_SPATIAL *spatial, const uint32 view_distance[2], const sint32 position[3], sint32 output[3], sint16 normal_out[3], uint32 prior)

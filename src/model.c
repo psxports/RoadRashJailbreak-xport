@@ -1,8 +1,10 @@
+#include "runtime.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
 
 #include "model.h"
+#include "hd.h"
 #include "actors.h"
 #include "animation.h"
 #include "arena_actors.h"
@@ -246,6 +248,7 @@ uint32 model_select_geometry(MODEL_BINDING *binding, uint32 kind, uint32 selecto
     sint32 catalogue_idx = -1;
     uint32 bind_status;
     FUNCTION_MARKER(0x8002FAD4, "SLUS_010.53");
+    hd_model_retire(binding);
     switch (kind)
     {
         case 1:
@@ -337,6 +340,7 @@ uint32 model_attach_child(MODEL_BINDING *parent, MODEL_BINDING *child, uint32 ki
     FUNCTION_MARKER(0x80012838, "SLUS_010.53");
     XASSERT(parent && child && index < 2u);
 
+    hd_model_retire(child);
     child->transform_mode = 1;
     parent->children[index].model = child;
     parent->children[index].kind = kind;
@@ -382,6 +386,7 @@ uint32 model_select_part(MODEL_BINDING *binding, uint32 part_idx)
     catalogue = binding->catalogue;
     XASSERT(catalogue);
 
+    hd_model_preserve_lod_pose(binding);
     binding->part_idx = ((uint8)part_idx);
     GEOMETRY_PART *model_part = geometry_part_at(catalogue, part_idx);
     model = geometry_part_model(model_part);
@@ -478,6 +483,7 @@ ACTOR_DESCRIPTOR *model_owner_descriptor(const MODEL_BINDING *binding)
 
 void model_bindings_reset_links(void)
 {
+    hd_models_reset();
     uint32 index;
     for (index = 0; index < AMBIENT_ACTOR_LIMIT; ++index)
     {
@@ -525,6 +531,7 @@ void model_binding_clear(MODEL_BINDING *binding)
     XASSERT(binding);
 
     MODEL_OWNER owner = binding->owner;
+    hd_model_retire(binding);
     *binding = (MODEL_BINDING){.owner = owner};
 }
 
@@ -959,7 +966,7 @@ static uint32 pattern_sample(void)
         timer_pattern <<= 4;
         while (!(timer_pattern & 2))
         {
-            timer_pattern |= ((uint32)GetRCnt(0xF2000002) & 255) >> 6;
+            timer_pattern |= ((uint32)runtime_frame_sample() & 255) >> 6;
         }
     }
     return timer_pattern & 65535;
@@ -1642,6 +1649,7 @@ typedef struct MODEL_MATRIX_STACK
 {
     MATRIX entries[MODEL_MATRIX_COUNT];
     sint32 top;
+    uint32 player_index;
 } MODEL_MATRIX_STACK;
 
 typedef struct MODEL_POSE_PROGRAM
@@ -1664,13 +1672,52 @@ static const MODEL_POSE_PROGRAM model_pose_programs[8] = {
     {46, 2,  1},
 };
 
+const uint32 *model_render_program(uint32 kind, uint32 pieces, uint32 *first_run, uint32 *runs)
+{
+    uint32 mode;
+    if (kind == 1 || kind == 4)
+    {
+        if (pieces == 12)
+            mode = 1;
+        else if (pieces == 17)
+            mode = 0;
+        else if (pieces == 4)
+            mode = 2;
+        else
+            return NULL;
+    }
+    else if (kind == 2)
+    {
+        if (pieces >= 5)
+            mode = 4 - (pieces >= 6);
+        else if (pieces != 1)
+            mode = 5;
+        else
+            return NULL;
+    }
+    else if (kind == 3 || kind == 5 || kind == 6)
+    {
+        if (pieces == 4)
+            mode = 6;
+        else if (pieces == 3)
+            mode = 7;
+        else
+            return NULL;
+    }
+    else
+        return NULL;
+    *first_run = model_pose_programs[mode].first_run_count;
+    *runs = model_pose_programs[mode].run_count;
+    return model_pose_commands + model_pose_programs[mode].command_offset;
+}
+
 static void copy_words(void *output, const void *input, uint32 count);
 static void copy_rotation(void *output, const MODEL_TRANSFORM_RANGE *range, uint32 row);
 static uint32 clear_player_visibility(MODEL_BINDING *binding, uint32 player_index);
 static void rotate_view_vector(const uint32 matrix_words[5], const sint16 input[3], sint32 output[3]);
 uint32 model_prepare_view(MODEL_BINDING *binding, uint32 player_index);
 static void read_origin(const MODEL_BINDING *binding, sint32 output[3]);
-static uint8 *model_attachment_vertex(MODEL_BINDING *binding);
+const uint8 *model_render_attachment(const MODEL_BINDING *binding);
 sint32 model_rotation_from_angles(sint32 pitch, sint32 yaw, sint32 roll, sint16 output[9]);
 static void model_prepare_child_basis(MODEL_MATRIX_STACK *stack, MODEL_BINDING *binding, uint32 child_index);
 static void model_run_pose_program(MODEL_MATRIX_STACK *stack, uint32 mode, MODEL_BINDING *binding);
@@ -1680,6 +1727,41 @@ static void model_prepare_bike_parts(MODEL_MATRIX_STACK *stack, MODEL_BINDING *b
 static void model_prepare_bike_pose(MODEL_MATRIX_STACK *stack, MODEL_BINDING *binding);
 static uint32 model_palette_command(uint32 index);
 static uint32 model_vertex_shade(const GEOMETRY_MODEL *mapping, uint32 vertex_index, const uint8 *normal_shades, uint32 normal_shade_count);
+
+const ACTOR_SPATIAL *model_shadow_plane(const MODEL_BINDING *binding, const sint32 **position, const sint16 **direction)
+{
+    const MODEL_BINDING *parent = binding->parent;
+    const ACTOR_SPATIAL *spatial = model_owner_spatial(parent ? parent : binding);
+    XASSERT(spatial);
+    if (!spatial)
+        return NULL;
+    *position = spatial->collision.origin.values;
+    *direction = spatial->collision.basis.values + 3;
+    if (!parent)
+    {
+        uint32 kind = (geometry_model_header(binding->geometry).flags & 0x78u) >> 3;
+        if (kind == 3)
+            *position = spatial->position.values;
+        else if (kind == 1 || kind == 4)
+        {
+            uint32 state;
+            XASSERT(binding->owner.kind == MODEL_OWNER_BODY || binding->owner.kind == MODEL_OWNER_AMBIENT);
+            if (binding->owner.kind == MODEL_OWNER_BODY)
+                state = binding->owner.actor.body->flags;
+            else if (binding->owner.kind == MODEL_OWNER_AMBIENT)
+                state = binding->owner.actor.ambient->flags;
+            else
+            {
+                XASSERT(0);
+                return NULL;
+            }
+            if (!(state & 0x40000000u))
+                *position = spatial->position.values;
+        }
+    }
+    return spatial;
+}
+
 static void draw_model(MODEL_BINDING *binding, uint32 player_index, const uint8 *normal_shades, uint32 normal_shade_count);
 static uint32 model_draw_tree(MODEL_BINDING *binding, uint32 player_index);
 void scene_queue_draw_models(uint32 owner, uint32 player_index);
@@ -1785,6 +1867,7 @@ uint32 model_prepare_view(MODEL_BINDING *binding, uint32 player_index)
                 binding->view_position.values[index] = transformed[index];
             }
         }
+        hd_model_prepare(binding, player_index, binding->view_words, NULL);
         goto visible;
     }
     {
@@ -1794,7 +1877,11 @@ uint32 model_prepare_view(MODEL_BINDING *binding, uint32 player_index)
         if (type == 6 && ((sint8)binding->part_idx) == 0)
             outside = ((sint32)(threshold + 32000u)) < distance;
         if (outside || distance < 0)
+        {
+            if (outside && distance >= 0 && (sint64)distance <= (sint64)threshold * 4)
+                hd_model_prepare_distant(binding, player_index);
             return clear_player_visibility(binding, player_index);
+        }
     }
     if (binding->lod)
     {
@@ -1866,6 +1953,7 @@ uint32 model_prepare_view(MODEL_BINDING *binding, uint32 player_index)
                 binding->display_position.values[index] = binding->display_position.values[index] + fixed_asr(transformed[index], shift);
             }
         }
+        hd_model_prepare(binding, player_index, camera->words, world);
         for (index = 0; index != 3; ++index)
         {
             uint32 position = player->position[index];
@@ -1898,6 +1986,7 @@ uint32 model_prepare_view(MODEL_BINDING *binding, uint32 player_index)
         binding->view_position.values[index] = transformed[index];
     }
 
+    hd_model_prepare(binding, player_index, view_matrix, NULL);
     {
         sint32 x = transformed[0];
         sint32 y = transformed[1];
@@ -1952,7 +2041,7 @@ static void read_origin(const MODEL_BINDING *binding, sint32 output[3])
     output[2] = z;
 }
 
-static uint8 *model_attachment_vertex(MODEL_BINDING *binding)
+const uint8 *model_render_attachment(const MODEL_BINDING *binding)
 {
     uint32 selector = (sint8)binding->part_idx;
     GEOMETRY_CATALOGUE_ENTRY *catalogue = binding->catalogue;
@@ -2009,7 +2098,7 @@ static void model_prepare_child_basis(MODEL_MATRIX_STACK *stack, MODEL_BINDING *
     const GEOMETRY_MODEL *specification = geometry_model_require(child_model->geometry);
     uint32 scale = geometry_model_header(specification).flags >> 12;
     MODEL_TRANSFORM_RANGE model_transforms = binding->transforms;
-    const uint8 *attachment = model_attachment_vertex(binding);
+    const uint8 *attachment = model_render_attachment(binding);
     sint32 attachment_scale;
     sint16 input[3];
     VEC3 transformed;
@@ -2130,6 +2219,7 @@ static void model_run_pose_program(MODEL_MATRIX_STACK *stack, uint32 mode, MODEL
             scratch = stack->top - ((sint32)(command >> 4 & 3));
             stack->top = scratch;
             projected_workspace_require_span(inner_count, geometry_piece_header(descriptor).vertex_count);
+            hd_model_capture(binding, stack->player_index, descriptor_index - 1, &stack->entries[scratch]);
             (void)geometry_transform_vertices(&stack->entries[scratch], geometry_piece_header(descriptor).vertex_count, geometry_model_vertices(geometry_model_require(binding->geometry), inner_count, geometry_piece_header(descriptor).vertex_count), (PROJECTED_VERTEX *)(projected_workspace.records + (uint32)inner_count), (uint32 *)(projected_workspace.screens + (uint32)inner_count), (uint8 *)(projected_workspace.clips + (uint32)inner_count));
             stack->top -= (sint32)(command >> 6 & 3);
         }
@@ -2233,71 +2323,14 @@ static uint32 model_vertex_shade(const GEOMETRY_MODEL *mapping, uint32 vertex_in
     return normal_shades[normal_index];
 }
 
-static void draw_model(MODEL_BINDING *binding, uint32 player_index, const uint8 *normal_shades, uint32 normal_shade_count)
+void model_render_material(const MODEL_BINDING *binding, HD_MODEL_MATERIAL *material, uint32 texture_words[40])
 {
     const GEOMETRY_MODEL *specification = geometry_model_require(binding->geometry);
     uint32 kind = (geometry_model_header(specification).flags & 0x78u) >> 3;
-    uint32 flags = (binding->owner.kind == MODEL_OWNER_TRAFFIC) ? binding->flags : binding->flags;
-    const GEOMETRY_MODEL *mapping = specification->sections[4] ? specification : (NULL);
-    uint32 *screen_base;
-    PROJECTED_VERTEX *vertex_base;
-    uint8 *clip_base;
-    RENDER_CONTEXT *display;
-    uint8 *packet;
-    uint32 *ordering_table;
-    uint32 scale;
-    uint32 group_count;
-    uint32 group;
-    uint32 texture_words[40];
-    uint32 texture_word_count;
-    uint32 texture_high;
-    uint32 texture_low;
-    uint32 alternate_texture_high[2] = {0, 0};
-    uint32 alternate_texture_low[2] = {0, 0};
-    uint32 texture_shift;
-    uint32 use_gouraud;
-    uint32 command_base;
-    FUNCTION_MARKER(0x800251E4, "SLUS_010.53");
-    if (kind == 5 && ((sint8)binding->part_idx) >= 6 && ((sint8)binding->part_idx) <= 8)
-    {
-        MODEL_BINDING *parent_model = binding->parent;
-        XASSERT(parent_model && (parent_model->owner.kind == MODEL_OWNER_BODY));
-        if (parent_model && parent_model->owner.kind == MODEL_OWNER_BODY)
-        {
-            RIDER_BODY_STATE *body = parent_model->owner.actor.body;
-            XASSERT(body);
-            if (body)
-            {
-                uint32 group_index = body->action.group_idx;
-                uint32 queue_index = body->action.queue_step;
-                XASSERT(group_index < FIGHT_GROUP_COUNT && queue_index < BODY_ACTION_QUEUE_COUNT);
-                if (group_index < FIGHT_GROUP_COUNT && queue_index < BODY_ACTION_QUEUE_COUNT)
-                {
-                    const FIGHT_GROUP *group = fight_data.groups + group_index;
-                    FIGHT_MOVE move;
-                    uint32 field_offset = FIGHT_RECORD_BYTES * body->action_queue[queue_index] + (uint32)offsetof(FIGHT_MOVE, hit_power);
-                    XASSERT(group->moves && field_offset <= group->move_bytes && sizeof(move.hit_power) <= group->move_bytes - field_offset);
-                    if (group->moves && field_offset <= group->move_bytes && sizeof(move.hit_power) <= group->move_bytes - field_offset)
-                    {
-                        memcpy(&move.hit_power, group->moves + field_offset, sizeof(move.hit_power));
-                        if (move.hit_power != 0 && ((sint32)body->animation_instance->clock.frame) >= 9)
-                            effect_draw_part_rect(binding);
-                    }
-                }
-            }
-        }
-    }
-    {
-        sint32 primitive = (sint8)binding->effect_head;
-        if (primitive != -1)
-        {
-            uint32 primitive_kind = (effect_pool.entries + ((uint32)primitive))->command >> 6 & 15;
-            if (((sint8)binding->part_idx) < 2 || primitive_kind == 5 || primitive_kind == 6)
-                effect_capture_chain(binding);
-        }
-    }
-    if (kind == 2 && (flags >> 18 & 1) != 0 && ((binding->owner.kind == MODEL_OWNER_TRAFFIC) ? ((uint8)binding->part_idx) : binding->part_idx) == 0)
-        effect_draw_part_glow(binding);
+    uint32 flags = binding->flags;
+    const GEOMETRY_MODEL *mapping = specification->sections[4] ? specification : NULL;
+    uint32 texture_word_count, texture_high, texture_low, texture_shift, use_gouraud, command_base;
+    uint32 alternate_texture_high[2] = {0, 0}, alternate_texture_low[2] = {0, 0};
     {
         MODEL_MATERIAL unbound_material;
         sint32 material_index = (sint16)binding->material;
@@ -2354,7 +2387,7 @@ static void draw_model(MODEL_BINDING *binding, uint32 player_index, const uint8 
             uint32 packed = texture->layout;
             uint32 texture_v = texture->page_x;
             uint32 shift = packed & 3;
-            texture_word_count = (sizeof(texture_words)) / (sizeof(texture_words[0]));
+            texture_word_count = 40;
             for (index = 0; index != texture_word_count; ++index)
             {
                 texture_words[index] = (((packed >> 4 & 0x1FF) - (index >> shift)) << 6 | (texture_v + 16 * (index & packed >> 2 & 3)) >> 4) << 16;
@@ -2377,6 +2410,91 @@ static void draw_model(MODEL_BINDING *binding, uint32 player_index, const uint8 
         command_index >>= texture_shift;
         command_base = model_palette_command(command_index);
     }
+    *material = (HD_MODEL_MATERIAL){
+        .cluts = texture_words, .clut_count = texture_word_count, .page = texture_high, .uv = texture_low, .alternate_pages = {alternate_texture_high[0], alternate_texture_high[1]},
+                      .alternate_uvs = {alternate_texture_low[0],  alternate_texture_low[1] },
+                      .color = command_base, .shade_shift = texture_shift, .gouraud = use_gouraud
+    };
+}
+
+uint32 model_contact_effect_active(const MODEL_BINDING *binding)
+{
+    sint32 part = (sint8)binding->part_idx;
+    if (((geometry_model_header(binding->geometry).flags & 0x78u) >> 3) != 5 || part < 6 || part > 8)
+        return 0;
+    const MODEL_BINDING *parent = binding->parent;
+    XASSERT(parent && parent->owner.kind == MODEL_OWNER_BODY);
+    if (!parent || parent->owner.kind != MODEL_OWNER_BODY)
+        return 0;
+    const RIDER_BODY_STATE *body = parent->owner.actor.body;
+    XASSERT(body);
+    if (!body)
+        return 0;
+    uint32 group_index = body->action.group_idx, queue_index = body->action.queue_step;
+    XASSERT(group_index < FIGHT_GROUP_COUNT && queue_index < BODY_ACTION_QUEUE_COUNT);
+    if (group_index >= FIGHT_GROUP_COUNT || queue_index >= BODY_ACTION_QUEUE_COUNT)
+        return 0;
+    const FIGHT_GROUP *group = fight_data.groups + group_index;
+    uint32 offset = FIGHT_RECORD_BYTES * body->action_queue[queue_index] + (uint32)offsetof(FIGHT_MOVE, hit_power);
+    FIGHT_MOVE move;
+    XASSERT(group->moves && offset <= group->move_bytes && sizeof(move.hit_power) <= group->move_bytes - offset);
+    if (!group->moves || offset > group->move_bytes || sizeof(move.hit_power) > group->move_bytes - offset)
+        return 0;
+    memcpy(&move.hit_power, group->moves + offset, sizeof(move.hit_power));
+    return move.hit_power != 0 && (sint32)body->animation_instance->clock.frame >= 9;
+}
+
+static void draw_model(MODEL_BINDING *binding, uint32 player_index, const uint8 *normal_shades, uint32 normal_shade_count)
+{
+    const GEOMETRY_MODEL *specification = geometry_model_require(binding->geometry);
+    uint32 kind = (geometry_model_header(specification).flags & 0x78u) >> 3;
+    uint32 flags = (binding->owner.kind == MODEL_OWNER_TRAFFIC) ? binding->flags : binding->flags;
+    const GEOMETRY_MODEL *mapping = specification->sections[4] ? specification : (NULL);
+    uint32 *screen_base;
+    PROJECTED_VERTEX *vertex_base;
+    uint8 *clip_base;
+    RENDER_CONTEXT *display;
+    uint8 *packet;
+    uint32 *ordering_table;
+    uint32 scale;
+    uint32 group_count;
+    uint32 group;
+    uint32 texture_words[40];
+    uint32 texture_word_count;
+    uint32 texture_high;
+    uint32 texture_low;
+    uint32 alternate_texture_high[2] = {0, 0};
+    uint32 alternate_texture_low[2] = {0, 0};
+    uint32 texture_shift;
+    uint32 use_gouraud;
+    uint32 command_base;
+    FUNCTION_MARKER(0x800251E4, "SLUS_010.53");
+    if (kind == 5 && model_contact_effect_active(binding))
+        effect_draw_part_rect(binding, player_index);
+    {
+        sint32 primitive = (sint8)binding->effect_head;
+        if (primitive != -1)
+        {
+            uint32 primitive_kind = (effect_pool.entries + ((uint32)primitive))->command >> 6 & 15;
+            if (((sint8)binding->part_idx) < 2 || primitive_kind == 5 || primitive_kind == 6)
+                effect_capture_chain(binding);
+        }
+    }
+    if (kind == 2 && (flags >> 18 & 1) != 0 && ((binding->owner.kind == MODEL_OWNER_TRAFFIC) ? ((uint8)binding->part_idx) : binding->part_idx) == 0)
+        effect_draw_part_glow(binding, player_index);
+    HD_MODEL_MATERIAL material;
+    model_render_material(binding, &material, texture_words);
+    texture_word_count = material.clut_count;
+    texture_high = material.page;
+    texture_low = material.uv;
+    memcpy(alternate_texture_high, material.alternate_pages, sizeof(alternate_texture_high));
+    memcpy(alternate_texture_low, material.alternate_uvs, sizeof(alternate_texture_low));
+    texture_shift = material.shade_shift;
+    use_gouraud = material.gouraud;
+    command_base = material.color;
+    material.normal_shades = normal_shades;
+    material.normal_shade_count = normal_shade_count;
+    hd_model_material(binding, player_index, &material);
     display = cur_render_context;
     MODEL_TRANSFORM_RANGE model_transforms = binding->transforms;
     screen_base = projected_workspace.screens;
@@ -2581,33 +2699,10 @@ static void draw_model(MODEL_BINDING *binding, uint32 player_index, const uint8 
     cur_render_context->packet_cursor = packet;
     if ((flags >> 7 & 1) != 0)
     {
-        MODEL_BINDING *parent_model = binding->parent;
-        const ACTOR_SPATIAL *spatial = model_owner_spatial(parent_model ? parent_model : binding);
         const sint32 *position;
         const sint16 *direction;
-        XASSERT(spatial);
-        if (!spatial)
+        if (!model_shadow_plane(binding, &position, &direction))
             return;
-        position = spatial->collision.origin.values;
-        direction = spatial->collision.basis.values + 3;
-        if (!parent_model)
-        {
-            if (kind == 3)
-                position = spatial->position.values;
-            else if (kind == 1 || kind == 4)
-            {
-                uint32 state;
-                XASSERT((binding->owner.kind == MODEL_OWNER_BODY) || (binding->owner.kind == MODEL_OWNER_AMBIENT));
-                if (binding->owner.kind == MODEL_OWNER_BODY)
-                    state = binding->owner.actor.body->flags;
-                else if (binding->owner.kind == MODEL_OWNER_AMBIENT)
-                    state = binding->owner.actor.ambient->flags;
-                else
-                    XASSERT(0);
-                if ((state & 0x40000000) == 0)
-                    position = spatial->position.values;
-            }
-        }
         if (cur_session->player_count == 1)
         {
             effect_draw_cached_shadow(binding, player_index, position, direction);
@@ -2625,7 +2720,7 @@ static uint32 model_draw_tree(MODEL_BINDING *binding, uint32 player_index)
 
     const GEOMETRY_MODEL *specification = geometry_model_require(binding->geometry);
     uint32 type = (geometry_model_header(specification).flags & 0x78u) >> 3;
-    MODEL_MATRIX_STACK stack = {0};
+    MODEL_MATRIX_STACK stack = {.player_index = player_index};
     uint8 normal_shades[MODEL_NORMAL_SHADE_CAPACITY];
     uint32 normal_shade_count = 0;
     MATRIX *matrix = &stack.entries[MODEL_ROOT_MATRIX];
@@ -2741,6 +2836,7 @@ static uint32 model_draw_tree(MODEL_BINDING *binding, uint32 player_index)
     specification = geometry_model_require(binding->geometry);
     current = geometry_piece_require(model_transform_piece(&model_transforms, 0));
     projected_workspace_require_span(geometry_piece_header(current).vertex_base, geometry_piece_header(current).vertex_count);
+    hd_model_capture(binding, player_index, 0, matrix);
     (void)geometry_transform_vertices(matrix, geometry_piece_header(current).vertex_count, geometry_model_vertices(specification, geometry_piece_header(current).vertex_base, geometry_piece_header(current).vertex_count), (PROJECTED_VERTEX *)(projected_workspace.records + 1 * geometry_piece_header(current).vertex_base), (uint32 *)(projected_workspace.screens + 1 * geometry_piece_header(current).vertex_base), (uint8 *)(projected_workspace.clips + 1 * geometry_piece_header(current).vertex_base));
     specification = geometry_model_require(binding->geometry);
     if ((cur_session->race_mode & 0x10u) == 0 && specification->sections[2] != 0)

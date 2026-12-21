@@ -5,6 +5,7 @@
 #include "runtime.h"
 #include "xport.h"
 #include "render.h"
+#include "hd.h"
 #include "common.h"
 #include "session.h"
 #include "psx.h"
@@ -45,7 +46,7 @@ static void flush_overflow(uint8 *cursor, uint32 bytes)
     XASSERT(context->cur_ot_addr && packet_queue.ot_words > 0 && packet_queue.ot_words <= 1300);
     XASSERT(!(!context->cur_ot_addr || !packet_queue.ot_words || packet_queue.ot_words > 1300));
 
-    DrawOTag(context->cur_ot_addr + packet_queue.ot_words - 1);
+    hd_og_submit(context->cur_ot_addr + packet_queue.ot_words - 1);
     (uint32) DrawSync(0); /* DrawSync(0) */
     DEBUG_PRINTF("ERROR: recovery full prim list flushed\n");
     gpu_clear_ot(cur_render_context->cur_ot_addr, (packet_queue.ot_words)); /* ClearOTagR */
@@ -395,7 +396,8 @@ uint32 render_set_background(uint32 enabled, uint32 red, uint32 green, uint32 bl
     RENDER_CONTEXT *context;
     uint32 i;
     (void)(uint32)DrawSync(0);
-    (void)(uint32)VSync(0);
+    if (!runtime_loop_active())
+        (void)(uint32)VSync(0);
     context = cur_render_context;
     if (context)
         for (i = 0; i < 2; ++i)
@@ -426,7 +428,8 @@ uint32 render_set_viewport(uint32 x, uint32 y, uint32 width, uint32 height)
     sint32 w;
     RENDER_ENV *buffer = render_context.env;
     (void)(uint32)DrawSync(0);
-    (void)(uint32)VSync(0);
+    if (!runtime_loop_active())
+        (void)(uint32)VSync(0);
     cur_render_context = &render_context;
     render_context.width = width;
     render_context.height = height;
@@ -489,6 +492,7 @@ uint32 loading_bar_begin(uint32 mode)
     }
     rectangle.y = (sint16)source_y;
     copy_status = MoveImage(&rectangle, destination_x, destination_y);
+    hd_loading_begin(mode, &rectangle, display.disp.y);
     render_context.loading_bar.phase = 0;
     render_context.loading_bar.mode = mode;
     render_context.loading_bar.finish_requested = 0;
@@ -527,8 +531,9 @@ uint32 loading_bar_draw(void)
     }
     if (!render_context.loading_bar.finish_requested)
     {
-        uint32 rounded = ((sint32)cur_session->vblank_count) / 10 * 10;
-        if (cur_session->vblank_count != rounded)
+        uint32 field = runtime_loop_active() ? (uint32)xport_frame() : cur_session->vblank_count;
+        uint32 rounded = field / 10 * 10;
+        if (field != rounded)
             return rounded;
     }
     if (!render_context.loading_bar.finish_requested && ((sint32)render_context.loading_bar.cur_x) >= ((sint32)(render_context.loading_bar.start_x + base.w)))
@@ -564,6 +569,7 @@ uint32 loading_bar_draw(void)
     filled += ((sint32)excess) < 0 ? excess : 0;
     bottom = (uint16)base.y + ((uint16)base.h);
     setXY4(&primitive, base.x, base.y, (uint16)base.x + filled, base.y, base.x, bottom, (uint16)base.x + filled, bottom);
+    hd_loading_progress(&base, filled);
     DrawPrim(&primitive);
     return MoveImage(&restore, source.x, source.y + display.disp.y);
 }
@@ -590,6 +596,7 @@ uint32 loading_bar_finish(void)
     }
     render_context.loading_bar.finish_requested = 0;
     render_context.loading_bar.mode = 0;
+    hd_loading_end();
     return end_x;
 }
 
@@ -761,7 +768,7 @@ void render_draw_background(uint32 player_index)
     if (cur_render_context->ready)
     {
         render_context.race_ordering.submit_state = (uint32)2;
-        DrawOTag(render_context.race_ordering.viewport_ot + 4);
+        hd_og_submit(render_context.race_ordering.viewport_ot + 4);
         return;
     }
     render_context.race_ordering.submit_state = (uint32)1;
@@ -780,7 +787,7 @@ void render_draw_flare(uint32 player_index)
     render_context.race_ordering.single_ot = ordering_slot;
     if (lens_flare.visible[player_index])
         lens_flare_draw(&lens_flare.screen[player_index].word, ordering_slot, player_index);
-    DrawOTag(render_context.race_ordering.single_ot);
+    hd_og_submit(render_context.race_ordering.single_ot);
 }
 
 uint32 render_frame_hook(void)
@@ -989,6 +996,13 @@ uint32 render_wait_ready(void)
     uint32 ready;
     FUNCTION_MARKER(0x8001C408, "SLUS_010.53");
     context = cur_render_context;
+    if (runtime_loop_active())
+    {
+        DrawSync(0);
+        render_publish_ready();
+        XASSERT(context->ready);
+        return context->ready;
+    }
     do
     {
         ready = context->ready;
@@ -1116,17 +1130,9 @@ static void vblank_stop(void);
 typedef char vblank_draw_env_layout[(sizeof(DRAWENV) == 92) ? 1 : -1];
 typedef char vblank_disp_env_layout[(sizeof(DISPENV) == 20) ? 1 : -1];
 
-static void game_tick(void)
+void render_publish_ready(void)
 {
-    FUNCTION_MARKER(0x8001B700, "SLUS_010.53");
-    SESSION_STATE *state = cur_session;
-    uint32 ticks = state->ticks;
-    RENDER_CONTEXT *ctx;
-    packet_queue.frame_no += 1;
-    audio_spu_complete();
-    state->ticks = ticks + 5;
-    ctx = cur_render_context;
-    state->vblank_count += 1;
+    RENDER_CONTEXT *ctx = cur_render_context;
     if (!ctx->ready && !DrawSync(1))
     {
         ctx = cur_render_context;
@@ -1142,9 +1148,21 @@ static void game_tick(void)
         {
             uint32 *ot = render_context.race_ordering.viewport_ot;
             render_context.race_ordering.submit_state = (uint32)2;
-            DrawOTag(ot + 4);
+            hd_og_submit(ot + 4);
         }
     }
+}
+
+static void game_tick(void)
+{
+    FUNCTION_MARKER(0x8001B700, "SLUS_010.53");
+    SESSION_STATE *state = cur_session;
+    uint32 ticks = state->ticks;
+    packet_queue.frame_no += 1;
+    audio_spu_complete();
+    state->ticks = ticks + 5;
+    state->vblank_count += 1;
+    render_publish_ready();
     race_audio_players_tick();
     if (cur_session->vblank_count & 1)
         input_read();
@@ -1198,6 +1216,13 @@ VBLANK_STATE vblank_state;
 
 static void game_vblank_callback(void)
 {
+    if (!runtime_loop_active())
+        vblank_dispatch();
+}
+
+void render_logic_field(void)
+{
+    XASSERT(runtime_loop_active());
     vblank_dispatch();
 }
 

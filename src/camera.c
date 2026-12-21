@@ -1,3 +1,4 @@
+#include "runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,7 @@
 #include "rider_body.h"
 #include "ambient_actors.h"
 #include "camera.h"
+#include "hd.h"
 #include "session.h"
 #include "collision.h"
 #include "actors.h"
@@ -1437,7 +1439,7 @@ uint32 camera_update(CAMERA *camera, sint32 delta)
             {
                 do
                 {
-                    cue_ordinal = skip_first_cue + (((selectable_cue_count + 1) * (uint8)(uint32)GetRCnt(0xF2000002)) >> 8);
+                    cue_ordinal = skip_first_cue + (((selectable_cue_count + 1) * (uint8)(uint32)runtime_frame_sample()) >> 8);
                 } while (cue_ordinal == ((sint32)camera->director.cue_span));
             }
             matched_cue_ordinal = 0;
@@ -1500,7 +1502,7 @@ update_mode_clock:
             cfg_variant = follow_flags & 1;
             if ((follow_flags & 0x800000) != 0 && (((sint32)follow_rider->motion.spatial.surface_contact.state.flags) & 1) != 0 && follow_rider->motion.spatial.speed > 146486)
             {
-                shake_weight = (16843009 * (uint32)((uint8)GetRCnt(0xF2000002))) >> 24;
+                shake_weight = (16843009 * (uint32)((uint8)runtime_frame_sample())) >> 24;
                 if (follow_rider->motion.spatial.speed <= 0)
                     speed_fraction = -((sint32)fixed_unsigned_ratio(((uint32)-follow_rider->motion.spatial.speed), 3932160));
                 else
@@ -2476,6 +2478,7 @@ static uint32 load_scene(CAMERA *camera, const CAMERA_SCENE *scene, unsigned cue
         return 1;
     if (mode > 3)
         return 14;
+    hd_camera_history_reset(camera);
     if (mode == 3)
     {
         camera->mode = 14;
@@ -2722,6 +2725,7 @@ static uint32 initialize_tracking(CAMERA *camera, RIDER_ACTOR *source, uint32 ki
 {
     const ACTOR_SPATIAL *spatial = &source->motion.spatial;
     FUNCTION_MARKER(0x8002F308, "SLUS_010.53");
+    hd_camera_history_reset(camera);
     camera_track_rider(camera, source);
     camera->actor_flags = 0;
     camera->view_distance[0] = 0;

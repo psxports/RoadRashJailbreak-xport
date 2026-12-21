@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -418,6 +419,7 @@ void scene_resources_prepare_selected(uint32 player_index)
     FUNCTION_MARKER(0x800358C0, "SLUS_010.53");
     scene_resources_select(player_index);
     count = scene_state.selection.selected_count[player_index];
+    hd_scene_capture(player_index, scene_state.selection.indices[player_index], count > 0 ? (uint32)count : 0);
     if (count <= 0)
         return;
     records = scene_state.selection.indices[player_index];
@@ -676,6 +678,11 @@ static const uint16 road_quad_selectors[] = {0x0548, 0x5164, 0x4627, 0x8473};
 static const uint32 road_detail_texture_windows[32] = {
     0xE200039C, 0xE200139C, 0xE200239C, 0xE200339C, 0xE200439C, 0xE200539C, 0xE200639C, 0xE200739C, 0xE202039C, 0xE202139C, 0xE202239C, 0xE202339C, 0xE202439C, 0xE202539C, 0xE202639C, 0xE208039C, 0xE208139C, 0xE208239C, 0xE208339C, 0xE208439C, 0xE208539C, 0xE208639C, 0xE208739C, 0xE20A039C, 0xE20A139C, 0xE20A239C, 0xE20A339C, 0xE20A439C, 0xE20A539C, 0xE20A639C, 0xE2000000, 0x00000000,
 };
+
+uint32 scene_face_texture_window(uint32 flags)
+{
+    return road_detail_texture_windows[(flags & 255u) >> 3];
+}
 
 static const uint32 road_texture_patterns[16] = {
     0x00000008,
@@ -937,6 +944,63 @@ static uint16 road_clut_word(uint32 index)
     return index == 16 ? sky_state.mesh_view_column[0] : 0;
 }
 
+void scene_road_style(uint32 flags, uint32 band, SCENE_ROAD_STYLE *style)
+{
+    uint32 attributes = flags >> 16;
+    uint32 pattern = attributes & 15u;
+    uint32 textures = road_texture_patterns[pattern];
+    XASSERT(style && band < 2);
+    *style = (SCENE_ROAD_STYLE){0};
+    style->side_marks = road_subdivision_patterns[pattern];
+    style->segments = style->side_marks >> 28;
+    style->side_color = road_subdivision_side_color;
+    XASSERT(style->segments > 0 && style->segments <= 6);
+    style->step = road_subdivision_steps[style->segments];
+    for (uint32 segment = 0; segment < style->segments; ++segment)
+    {
+        uint32 texture = textures >> (5 * segment);
+        style->clut_index[segment] = (uint8)((texture >> 2 & 3u) + 1 + (attributes >> 2 & 12u));
+        for (uint32 corner = 0; corner < 4; ++corner)
+        {
+            style->uv[segment][corner] = road_subdivision_uv_word(texture & 3u, band, corner);
+        }
+    }
+}
+
+void scene_road_material(uint16 *page, uint16 cluts[17])
+{
+    XASSERT(page && cluts);
+    *page = scene_render.road_texture_page;
+    for (uint32 index = 0; index < 17; ++index)
+    {
+        cluts[index] = road_clut_word(index);
+    }
+}
+
+void scene_checker_material(UV uv[4], uint16 *page, uint16 *clut)
+{
+    const RESOURCE_TEXTURE_PLACEMENT *texture = resource_texture_layout(cur_session->player_count) + 21;
+    uint32 y = texture->v + ((texture->page_flags & 16u) << 4);
+    XASSERT(uv && page && clut);
+    *clut = (uint16)(y << 6 | (texture->page_flags & 15u) << 2 | 1u);
+    *page = (uint16)((y & 256u) >> 4 | (texture->page_flags & 15u));
+    uv[0] = (UV){.u = 32, .v = (uint8)(y + 2)};
+    uv[1] = (UV){.u = 63, .v = (uint8)(y + 2)};
+    uv[2] = (UV){.u = 63, .v = (uint8)(y + 34)};
+    uv[3] = (UV){.u = 32, .v = (uint8)(y + 34)};
+}
+
+uint32 scene_road_depth_band(uint32 absolute_depth)
+{
+    XASSERT(absolute_depth < ROAD_DEPTH_BAND_COUNT * ROAD_DEPTH_BAND_STEP);
+    return road_depth_bands[absolute_depth / ROAD_DEPTH_BAND_STEP];
+}
+
+uint32 scene_shaded_texture_window(uint32 flags)
+{
+    return road_texture_windows[(flags & 255u) >> 4];
+}
+
 static void render_wrapped_subdivision(RENDER_VERTEX vertices[ROAD_TEXTURED_VERTEX_COUNT], uint32 *slot, uint32 flags, int quad)
 {
     uint8 *cursor = scene_packet_emission.cursor;
@@ -1040,28 +1104,33 @@ static void build_midpoint(RENDER_VERTEX vertices[ROAD_TEXTURED_VERTEX_COUNT], u
     midpoint_vertex->color_clip = midpoint_vertex->color_clip & 0xFFFFFF | (uint32)((uint8)clip) << 24;
 }
 
-sint32 scene_render_depth_bucket(sint32 depth)
+sint32 scene_depth_bucket(const RENDER_DEPTH_BUCKETS *buckets, sint32 depth)
 {
     sint32 bucket;
-    sint32 origin = scene_render.depth_buckets.origin;
+    sint32 origin = buckets->origin;
 
     if (origin < 4096)
     {
-        sint32 exponent = scene_render.depth_buckets.shift + scene_render.depth_buckets.shift_offsets[(uint32)((depth >> 12 > 0) + (depth >> 11 > 0))];
+        sint32 exponent = buckets->shift + buckets->shift_offsets[(uint32)((depth >> 12 > 0) + (depth >> 11 > 0))];
         sint32 upper = 3 - (uint32)exponent;
         uint32 table_index = (exponent >= 0 ? (uint32)exponent : 0) + (upper < 0 ? (uint32)upper : 0);
-        uint32 base = scene_render_depth_offset(table_index) + (uint32)origin;
+        uint32 base = (table_index ? buckets->depth_offsets[table_index - 1] : (uint16)(buckets->origin >> 16)) + (uint32)origin;
 
-        bucket = scene_render.depth_buckets.bucket_offsets[table_index] + (uint32)(((sint32)(depth - base)) >> (exponent & 31));
+        bucket = buckets->bucket_offsets[table_index] + (uint32)(((sint32)(depth - base)) >> (exponent & 31));
     }
     else
     {
-        bucket = (sint32)((uint32)depth - (uint32)origin) >> (scene_render.depth_buckets.shift & 31);
+        bucket = (sint32)((uint32)depth - (uint32)origin) >> (buckets->shift & 31);
     }
     {
-        sint32 upper = scene_render.depth_buckets.last_bucket - bucket;
+        sint32 upper = buckets->last_bucket - bucket;
         return (bucket >= 0 ? (uint32)bucket : 0) + (upper < 0 ? (uint32)upper : 0);
     }
+}
+
+sint32 scene_render_depth_bucket(sint32 depth)
+{
+    return scene_depth_bucket(&scene_render.depth_buckets, depth);
 }
 
 static uint32 prepare_gte_draw(void)
@@ -1124,6 +1193,7 @@ uint32 scene_render_draw_selected(uint32 player_index)
     if (!object_count)
         return object_count;
     scene_resources_bind_selected_pages(player_index);
+    hd_scene_materials_capture(player_index);
     /* Reload the prepared count as in the MIPS load at 800359C4 */
     object_count = scene_state.selection.selected_count[player_index];
     for (index = object_count; index != 0; --index)
@@ -1173,13 +1243,13 @@ uint32 scene_render_draw_selected(uint32 player_index)
             if (render_context.race_ordering.submit_state == 1)
             {
                 render_context.race_ordering.submit_state = (uint32)2;
-                DrawOTag(render_context.race_ordering.viewport_ot + 4);
+                hd_og_submit(render_context.race_ordering.viewport_ot + 4);
             }
         }
         XASSERT(cur_render_context->cur_ot_addr && packet_queue.ot_words > 0 && packet_queue.ot_words <= 1300);
         XASSERT(!(!cur_render_context->cur_ot_addr || !packet_queue.ot_words || packet_queue.ot_words > 1300));
 
-        DrawOTag(cur_render_context->cur_ot_addr + packet_queue.ot_words - 1);
+        hd_og_submit(cur_render_context->cur_ot_addr + packet_queue.ot_words - 1);
         {
             PSX_RECT *rectangle = &packet_queue.fence_rect;
             uint32 far_fence_status = StoreImage(rectangle, packet_queue.slots[packet_queue.submit_idx].fence.words);
@@ -1202,13 +1272,13 @@ uint32 scene_render_draw_selected(uint32 player_index)
             if (render_context.race_ordering.submit_state == 1)
             {
                 render_context.race_ordering.submit_state = (uint32)2;
-                DrawOTag(render_context.race_ordering.viewport_ot + 4);
+                hd_og_submit(render_context.race_ordering.viewport_ot + 4);
             }
         }
         XASSERT(cur_render_context->cur_ot_addr && packet_queue.ot_words > 0 && packet_queue.ot_words <= 1300);
         XASSERT(!(!cur_render_context->cur_ot_addr || !packet_queue.ot_words || packet_queue.ot_words > 1300));
 
-        DrawOTag(cur_render_context->cur_ot_addr + packet_queue.ot_words - 1);
+        hd_og_submit(cur_render_context->cur_ot_addr + packet_queue.ot_words - 1);
         {
             PSX_RECT *rectangle = &packet_queue.fence_rect;
             return StoreImage(rectangle, packet_queue.slots[packet_queue.submit_idx].fence.words);
@@ -2890,7 +2960,7 @@ static void draw_checker(SCENE_RESOURCE *object, RACE_CHECKER *checker)
                 color |= 0x3C000000;
             poly->p[index].rgbc.rgbc = color;
             poly->p[index].xy.xy = screens[vertex];
-            poly->p[index].uv_attr = (index == 2 ? scene_face_workspace.texture[2].vertex.attribute : scene_face_workspace.texture[index == 3 ? 2 : index].vertex.uv.uv);
+            poly->p[index].uv_attr = index < 2 ? scene_face_workspace.texture[index].packed : (index == 2 ? scene_face_workspace.texture[2].vertex.attribute : scene_face_workspace.texture[2].vertex.uv.uv);
         }
         cursor = packet + 52;
         scene_packet_emission.cursor = cursor;

@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "rider.h"
+#include "hd.h"
 #include "resource_io.h"
 #include "actors.h"
 #include "animation.h"
@@ -757,6 +758,8 @@ static uint32 rider_init_special_start(RIDER_ACTOR *rider)
     sint16 axis[3];
     uint32 i;
     FUNCTION_MARKER(0x8006581C, "RASHCDI.BIN");
+    XASSERT(rider);
+    hd_model_history_reset(&rider->motion.model);
     random = random_next();
     XASSERT(rider != NULL);
     XASSERT(rider);
@@ -1392,6 +1395,7 @@ void rider_restore_participation(RIDER_ACTOR *rider, uint32 reset)
 {
     FUNCTION_MARKER(0x800903F4, "RASHCDG.BIN");
     XASSERT(rider);
+    hd_model_history_reset(&rider->motion.model);
 
     const ROAD_PIECE *piece;
     RIDER_BODY_STATE *secondary_body;

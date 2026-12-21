@@ -389,8 +389,8 @@ uint32 race_audio_player_update_engine(uint32 player_index)
         }
         if (rider->motion.spatial.collision.material - 1 >= 2u)
         {
-            engine_pitch += (101 * (sint32)(GetRCnt(0xF2000002) & 0xFFu)) >> 8;
-            drive_mix_level += (11 * (sint32)(GetRCnt(0xF2000002) & 0xFFu)) >> 8;
+            engine_pitch += (101 * (sint32)(runtime_frame_sample() & 0xFFu)) >> 8;
+            drive_mix_level += (11 * (sint32)(runtime_frame_sample() & 0xFFu)) >> 8;
         }
     }
     profile = player_audio->profile;
@@ -763,7 +763,7 @@ static uint32 find(uint32 identifier)
         }
     }
 
-    index = (9 * (((uint32)GetRCnt(0xF2000002)) & 255)) >> 8;
+    index = (9 * (((uint32)runtime_frame_sample()) & 255)) >> 8;
 
     do
     {
@@ -869,7 +869,7 @@ uint32 race_audio_slots_init(void)
             stream->position = 0x23C000;
         else
         {
-            uint32 stream_sample = GetRCnt(0xF2000002) & 0xFF;
+            uint32 stream_sample = runtime_frame_sample() & 0xFF;
             stream->position = ((133 * stream_sample) >> 8) << 14;
         }
         resource_stream_dispatch(stream, 7, 0, 0);
@@ -1253,7 +1253,7 @@ uint32 race_audio_load(void)
             XASSERT(race_audio_players.items[1].header.data);
         }
     }
-    random_bank = (((uint32)GetRCnt(0xF2000002) & 255) >> 7) + 6;
+    random_bank = (((uint32)runtime_frame_sample() & 255) >> 7) + 6;
     if (cur_session->race_mode & 1)
     {
         XASSERT(!race_audio_banks.cues_header.data && !race_audio_banks.cues_header.reservation);
@@ -2658,8 +2658,8 @@ void rider_play_voice(RIDER_ACTOR *rider, uint32 mode)
             {
                 uint32 attempts;
                 sound_code = sound_codes[candidate_idx];
-                sample_variant = ((uint32)GetRCnt(0xF2000002) & 255) >> 7;
-                sound_slot = (9 * ((uint32)GetRCnt(0xF2000002) & 255)) >> 8;
+                sample_variant = ((uint32)runtime_frame_sample() & 255) >> 7;
+                sound_slot = (9 * ((uint32)runtime_frame_sample() & 255)) >> 8;
                 for (attempts = 0; attempts < 9; ++attempts)
                 {
                     RACE_AUDIO_SLOT *sound = &race_audio_slot_state.slots[sound_slot];

@@ -1,8 +1,10 @@
+#include "runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "effects.h"
+#include "hd.h"
 #include "model.h"
 #include "actors.h"
 #include "rider.h"
@@ -157,6 +159,7 @@ static uint32 pool_init(void)
     for (effect_idx = 0; effect_idx < 20; ++effect_idx)
     {
         EFFECT *effect = (effect_pool.entries + effect_idx);
+        hd_effect_reset(effect);
 
         effect->flags = (uint8)0;
         effect->command = effect->command & 0xFFFFC000 | 63;
@@ -256,6 +259,31 @@ static const SPRITE_PHASE_STYLE sprite_phase_styles[EFFECT_SPRITE_PHASE_COUNT] =
     {0x00600000, 75},
     {0x00000060, 75},
 };
+
+const EFFECT_MODEL_ATTACHMENT *effect_render_attachment(const MODEL_BINDING *binding, const EFFECT *effect)
+{
+    if (effect)
+    {
+        uint32 subtype = effect->command >> 14 & 255u;
+        sint32 part = (sint8)binding->part_idx;
+        if (subtype >= sizeof(effect_sprite_parts) / sizeof(*effect_sprite_parts) || part < 0 || part >= 4)
+            return NULL;
+        const EFFECT_MODEL_ATTACHMENT *attachment = &effect_sprite_parts[subtype][part];
+        return attachment->route ? attachment : NULL;
+    }
+    XASSERT(binding->owner.kind == MODEL_OWNER_RIDER);
+    uint32 kind = binding->owner.actor.rider->motion.descriptor.state.geometry_kind;
+    if (kind >= sizeof(effect_model_parts) / sizeof(*effect_model_parts))
+        return NULL;
+    const EFFECT_MODEL_ATTACHMENT *attachment = &effect_model_parts[kind][0];
+    return attachment->route ? attachment : NULL;
+}
+
+uint32 effect_sprite_color(uint32 phase)
+{
+    XASSERT(phase < EFFECT_SPRITE_PHASE_COUNT);
+    return phase < EFFECT_SPRITE_PHASE_COUNT ? sprite_phase_styles[phase].rgb : 0;
+}
 
 static uint32 make_quad(SVECTOR output[4], const uint16 center[3], uint32 angle, sint32 radius)
 {
@@ -420,7 +448,7 @@ sint32 effect_capture_chain(MODEL_BINDING *binding)
     return 8 * effect_idx;
 }
 
-void effect_draw_part_glow(MODEL_BINDING *binding)
+void effect_draw_part_glow(MODEL_BINDING *binding, uint32 player_index)
 {
     uint32 kind = binding->owner.actor.rider->motion.descriptor.state.geometry_kind;
     const EFFECT_MODEL_ATTACHMENT *attachment;
@@ -542,13 +570,15 @@ void effect_draw_part_glow(MODEL_BINDING *binding)
         poly->p[1].attr = tpage | 0x20;
         display = cur_render_context;
         poly->p[0].attr = clut;
+        hd_model_effect_order(binding, player_index, bucket);
+
         XASSERT(display->packet_storage && 40 <= display->packet_bytes && (uintptr)packet >= (uintptr)display->packet_storage && (uintptr)packet - (uintptr)display->packet_storage <= display->packet_bytes - (40));
 
         display->packet_cursor = (packet + 40);
     }
 }
 
-void effect_draw_part_rect(MODEL_BINDING *binding)
+void effect_draw_part_rect(MODEL_BINDING *binding, uint32 player_index)
 {
     sint32 object_part = (sint8)binding->part_idx;
     uint32 scale = geometry_model_header(geometry_model_require(binding->geometry)).flags >> 12;
@@ -680,6 +710,8 @@ void effect_draw_part_rect(MODEL_BINDING *binding)
         poly->p[3].uv.v = v1;
         poly->p[1].attr = texture->tpage | 0x20;
         poly->p[0].attr = texture->clut[0];
+        hd_model_effect_order(binding, player_index, bucket);
+
         XASSERT(display->packet_storage && 40 <= display->packet_bytes && (uintptr)packet >= (uintptr)display->packet_storage && (uintptr)packet - (uintptr)display->packet_storage <= display->packet_bytes - (40));
 
         display->packet_cursor = (packet + 40);
@@ -1194,6 +1226,14 @@ static uint32 draw_colored_quad(const SVECTOR vertices[4], uint32 flags, uint32 
     poly->p[3].uv.v = v0;
     poly->p[1].attr = (flags & 2) != 0 ? texture->tpage & 0xFF9F | 0x20u : texture->tpage | 0x60u;
     poly->p[0].attr = texture->clut[clut_index];
+    const UV source_uv[4] = {
+        {.u = u0, .v = v1},
+        {.u = u0, .v = v0},
+        {.u = u1, .v = v1},
+        {.u = u1, .v = v0},
+    };
+    hd_effect_quad(source_uv, (flags & 2u) ? (texture->tpage & 0xFF9Fu) | 0x20u : texture->tpage | 0x60u, texture->clut[clut_index], command, (flags & 1u) == 0, bucket, texture_index == 1 ? 0u : 1u);
+
     XASSERT(display->packet_storage && 40 <= display->packet_bytes && (uintptr)packet >= (uintptr)display->packet_storage && (uintptr)packet - (uintptr)display->packet_storage <= display->packet_bytes - (40));
 
     display->packet_cursor = (packet + 40);
@@ -1238,6 +1278,13 @@ static uint32 draw_textured_quad(const SVECTOR vertices[4], uint32 flags, uint32
     }
     poly->p[1].attr = (flags & 2) != 0 ? texture->tpage & 0xFF9F | 0x20u : texture->tpage | 0x60u;
     poly->p[0].attr = texture->clut[0];
+    UV source_uv[4];
+    for (uint32 corner = 0; corner < 4; ++corner)
+    {
+        source_uv[corner] = (UV){.u = (uint8)(texture->u + offsets[corner].u), .v = (uint8)(texture->v + offsets[corner].v)};
+    }
+    hd_effect_quad(source_uv, (flags & 2u) ? (texture->tpage & 0xFF9Fu) | 0x20u : texture->tpage | 0x60u, texture->clut[0], 0, (flags & 1u) == 0, bucket, 0);
+
     XASSERT(display->packet_storage && 40 <= display->packet_bytes && (uintptr)packet >= (uintptr)display->packet_storage && (uintptr)packet - (uintptr)display->packet_storage <= display->packet_bytes - (40));
 
     display->packet_cursor = (packet + 40);
@@ -1331,6 +1378,8 @@ static void draw_sprite(MODEL_BINDING *binding, EFFECT *effect)
     poly->p[3].uv.v = v1;
     poly->p[1].attr = texture->tpage | 0x20;
     poly->p[0].attr = texture->clut[0];
+    hd_effect_sprite_order(bucket);
+
     XASSERT(frame->packet_storage && 40 <= frame->packet_bytes && (uintptr)packet >= (uintptr)frame->packet_storage && (uintptr)packet - (uintptr)frame->packet_storage <= frame->packet_bytes - (40));
 
     frame->packet_cursor = (packet + 40);
@@ -1448,6 +1497,29 @@ static uint32 step_angle(EFFECT *effect)
     FUNCTION_MARKER(0x80028E74, "SLUS_010.53");
     effect->angle = ((uint16)next_angle);
     return next_angle;
+}
+
+const sint32 *effect_render_offset(uint32 subtype)
+{
+    XASSERT(subtype < EFFECT_OFFSET_SCALE_COUNT);
+    return subtype < EFFECT_OFFSET_SCALE_COUNT ? effect_offset_scales[subtype] : NULL;
+}
+
+const UV *effect_render_uv(uint32 frame)
+{
+    XASSERT(frame < sizeof(effect_uv_offsets) / sizeof(*effect_uv_offsets));
+    return frame < sizeof(effect_uv_offsets) / sizeof(*effect_uv_offsets) ? effect_uv_offsets[frame] : NULL;
+}
+
+sint32 effect_render_material(const MODEL_BINDING *binding)
+{
+    const ACTOR_SPATIAL *spatial = model_owner_spatial(binding);
+    XASSERT(spatial);
+    if (!spatial)
+        return -1;
+    sint32 material = (sint8)spatial->collision.material;
+    XASSERT(material >= 0 && material < 16);
+    return material >= 0 && material < 16 ? effect_material_variants[material] : -1;
 }
 
 static const sint32 *offset_scale(uint32 index)
@@ -1773,6 +1845,7 @@ static void draw_chain(MODEL_BINDING *binding, uint32 player_index)
                 }
                 else
                 {
+                    hd_effect_begin(effect, player_index);
                     if (effect_kind == 5)
                     {
                         draw_sprite(binding, effect);
@@ -1782,6 +1855,7 @@ static void draw_chain(MODEL_BINDING *binding, uint32 player_index)
                         project_position(effect->pos.values, (uint16 *)((void *)effect->proj), player_index);
                         effect_draw(binding, effect, age, player_index, &local_flags);
                     }
+                    hd_effect_end();
                     prev_effect = effect;
                 }
                 effect = (next_effect_idx == -1) ? 0 : (effect_pool.entries + ((uint32)next_effect_idx));
@@ -1841,9 +1915,9 @@ static uint32 seed_spin(EFFECT *effect)
     sint32 spin;
 
     FUNCTION_MARKER(0x800270F0, "SLUS_010.53");
-    sample = GetRCnt(0xF2000002) & 0xFF;
+    sample = runtime_frame_sample() & 0xFF;
     effect->angle = ((uint16)(sample << 4));
-    sample = GetRCnt(0xF2000002) & 0xFF;
+    sample = runtime_frame_sample() & 0xFF;
     spin = (sint16)(101 * sample) >> 8;
     effect->spin = ((uint16)spin);
     if (spin < 51)
@@ -2014,6 +2088,7 @@ void effect_reset_sprite_flags(MODEL_BINDING *binding)
 static void unlink_entry(MODEL_BINDING *binding, EFFECT *previous_effect, EFFECT *effect, uint32 next_effect_idx)
 {
     FUNCTION_MARKER(0x8002A738, "SLUS_010.53");
+    hd_effect_reset(effect);
     uint32 effect_kind = effect->command >> 6 & 15;
     uint32 count_shift = 0;
     uint32 count_mask = 0;
@@ -2107,7 +2182,7 @@ void effect_clear_chain(MODEL_BINDING *binding)
 static uint32 seed_angle(EFFECT *effect, uint32 speed)
 {
     FUNCTION_MARKER(0x8002705C, "SLUS_010.53");
-    uint32 angle_sample = GetRCnt(0xf2000002) & 255;
+    uint32 angle_sample = runtime_frame_sample() & 255;
     effect->angle = (uint16)(angle_sample << 4);
     if (!speed)
     {
@@ -2119,7 +2194,7 @@ static uint32 seed_angle(EFFECT *effect, uint32 speed)
         effect->spin = (uint16)120;
         return 120;
     }
-    uint32 spin_sample = GetRCnt(0xf2000002) & 255;
+    uint32 spin_sample = runtime_frame_sample() & 255;
     effect->spin = ((sint8)(((255 * spin_sample) >> 8) - 127));
     return spin_sample;
 }
@@ -2141,6 +2216,7 @@ static uint32 link_entry(MODEL_BINDING *binding, uint32 effect_idx)
 {
     FUNCTION_MARKER(0x800271CC, "SLUS_010.53");
     XASSERT(binding && effect_idx < EFFECT_COUNT);
+    hd_effect_reset(effect_pool.entries + effect_idx);
 
     uint32 head_idx = binding->effect_head;
     EFFECT *effect;

@@ -1,3 +1,5 @@
+#include "runtime.h"
+#include "hd.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -647,7 +649,7 @@ static void load_configuration(void)
     memcpy(configuration, file + offset, sizeof(configuration));
     heap_release(reservation);
     free(file);
-    counter = GetRCnt(0xF2000002) & 255;
+    counter = runtime_frame_sample() & 255;
     random_seed((3305 * counter) >> 6);
     rider_pool_load(configuration, sizeof(configuration));
     rider_reset_pool_motion();
@@ -858,6 +860,7 @@ uint32 race_frame_update(void)
         animation_pool_step(&animation_pool);
         scene_commit_animation_positions();
     }
+    hd_pause_capture_begin();
     render_race_ordering_begin();
     player_count = cur_session->player_count;
     if (player_count)
@@ -898,6 +901,7 @@ uint32 race_frame_update(void)
                 }
             }
             race_view_prepare(view_idx);
+            hd_camera_capture(view_idx);
             model_render_queue_clear();
             player = rider_actor_roots.players[view_idx];
             XASSERT(player);
@@ -938,7 +942,9 @@ uint32 race_frame_update(void)
     }
     else if (((uint32)session->mode - 3 & 255) < 2)
         pause_menu_update();
-    DrawOTag(render_context.race_ordering.frame_ot + 11);
+    hd_ui_observe(render_context.race_ordering.frame_ot + 8);
+    hd_og_submit(render_context.race_ordering.frame_ot + 11);
+    hd_pause_capture_end();
     render_clear_ready();
     return race_audio_update();
 }

@@ -1098,7 +1098,7 @@ static void apply_rider_response(RIDER_ACTOR *primary_rider, RIDER_ACTOR *other,
         else if (response >= 2)
             sound = 18;
         else
-            sound = ((5 * (GetRCnt(0xF2000002) & 255u)) >> 8) + 50;
+            sound = ((5 * (runtime_frame_sample() & 255u)) >> 8) + 50;
         race_audio_play_positioned_sound(other->motion.spatial.position.x, other->motion.spatial.position.z, sound, 0);
         contact_player_feedback(other, other_impact_speed);
     }

@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -534,6 +535,8 @@ static void decode_run(RESOURCE_DECODE_JOB *job, uint32 count)
             default:
                 break;
         }
+        if (job->kind >= 1 && job->kind <= 3)
+            hd_ui_image_vram(&frame->destination, resource_decoder.pixel_bytes, width, height, ((sint32)job->x * 2) / (sint32)resource_decoder.pixel_bytes, (sint32)job->y);
     }
 }
 

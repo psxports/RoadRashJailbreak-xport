@@ -1,3 +1,4 @@
+#include "hd.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -35,7 +36,7 @@ typedef struct EA_MOVIE
     uint32 sound_bytes, sound_block, sound_blocks, sound_sample;
     sint16 history1[2], history2[2], samples[2][28];
     uint32 ordinal, has_audio, audio_done, audio_failed, paused;
-    uint64 start, pause_start, consumed;
+    uint64 start_field, pause_field, consumed;
 } EA_MOVIE;
 
 static EA_MOVIE *movie;
@@ -106,7 +107,7 @@ static sint32 open_movie(void *context, const char *path)
     movie->sound_bytes = bytes;
     movie->sound_blocks = found && bytes >= 8 ? (bytes - 8) / 30 : 0;
     movie->sound_sample = 56;
-    movie->start = xport_timer_get();
+    movie->start_field = xport_frame();
     return 1;
 }
 
@@ -158,18 +159,20 @@ static uint32 audio_movie(void *context, sint16 *out, uint32 frames)
 static sint32 next_movie(void *context, uint8 *rgb, uint32 capacity, XportFmvFrame *frame)
 {
     uint32 tag, bytes, audio_done;
-    uint64 elapsed_us;
+    uint64 elapsed_fields, audio_frames;
     int playback_state;
     if (!movie)
         return -1;
     xport_audio_lock();
-    elapsed_us = movie->has_audio ? movie->consumed * 1000000 / 44100 : xport_timer_get() - movie->start;
+    elapsed_fields = xport_frame() - movie->start_field;
+    audio_frames = movie->consumed;
     audio_done = movie->audio_done;
     playback_state = movie->audio_failed ? -1 : movie->paused != 0;
     xport_audio_unlock();
     if (playback_state < 0)
         return -1;
-    if (playback_state || !audio_done && elapsed_us * 15 < (uint64)movie->ordinal * 1000000 || !movie->has_audio && elapsed_us * 15 < (uint64)movie->ordinal * 1000000)
+    uint32 waiting = movie->has_audio ? !audio_done && audio_frames * 15 < (uint64)movie->ordinal * 44100 : elapsed_fields * 15 * FIELD_RATE_DENOMINATOR < (uint64)movie->ordinal * FIELD_RATE_NUMERATOR;
+    if (playback_state || waiting)
         return 0;
     for (;;)
     {
@@ -196,9 +199,9 @@ static void pause_movie(void *context, sint32 paused)
         return;
     xport_audio_lock();
     if (paused && !movie->paused)
-        movie->pause_start = xport_timer_get();
+        movie->pause_field = xport_frame();
     else if (!paused && movie->paused)
-        movie->start += xport_timer_get() - movie->pause_start;
+        movie->start_field += xport_frame() - movie->pause_field;
     movie->paused = paused != 0;
     xport_audio_unlock();
 }
@@ -395,6 +398,7 @@ void menu_fmv_present(void)
         rectangle.w = (sint16)(rectangle.w * 3 / 2);
         LoadImagePSX(&rectangle, (uint32 *)preview.rgb);
     }
+    hd_ui_image_rgb(preview.rgb, 491520, preview.frame.width, preview.frame.height, preview.x, preview.y);
 }
 
 MENU_VIDEO_STATE menu_video_state;
@@ -537,7 +541,9 @@ uint32 menu_fullscreen_play(MENU_HEADER *menu)
     presentation.video_y = (sint16)descriptor->y;
     presentation.controllers = 1;
     presentation.skip_buttons = PADstart | PADRdown;
+    runtime_movie_begin();
     playback_status = xport_fmv_play_presented(path, 0, descriptor->repeat, &presentation);
+    runtime_movie_end();
     menu_video_set_fullscreen(0);
     menu_video_state.flags = ((uint16)(menu_video_state.flags & 0xfff8));
     menu_video_state.transition_delay = (uint8)1;

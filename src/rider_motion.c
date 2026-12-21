@@ -1,3 +1,4 @@
+#include "runtime.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -1251,7 +1252,7 @@ static uint32 update_recovery_list(RIDER_LIST_NODE *list)
             }
             else
             {
-                uint32 sound_sample = GetRCnt(0xF2000002) & 255;
+                uint32 sound_sample = runtime_frame_sample() & 255;
                 race_audio_play_positioned_sound(spatial->position.x, spatial->position.z, ((sound_sample * 5) >> 8) + 50, 0);
                 rider->motion.mode_flags |= 0x900;
             }
@@ -2319,7 +2320,7 @@ void rider_motion_update_all(sint32 delta)
             if (steer_mag == 102943)
             {
                 rider->motion.mode_flags = rider->motion.mode_flags & 0xFFDC7FBF | 0x900;
-                uint32 sound_random = GetRCnt(0xF2000002) & 255;
+                uint32 sound_random = runtime_frame_sample() & 255;
                 race_audio_play_positioned_sound(rider->motion.spatial.position.x, rider->motion.spatial.position.z, ((5 * sound_random) >> 8) + 50, 0);
             }
             goto next_ground_actor;

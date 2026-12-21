@@ -149,7 +149,8 @@ void audio_reset_spu_voices(void)
 uint32 audio_set_cd_volume(uint32 left, uint32 right)
 {
     FUNCTION_MARKER(0x8001F054, "SLUS_010.53");
-    spu_set_cd_volume(((uint16)left), ((uint16)right));
+    if (!music_stream_owns_cd_mix())
+        spu_set_cd_volume(((uint16)left), ((uint16)right));
     return 0;
 }
 

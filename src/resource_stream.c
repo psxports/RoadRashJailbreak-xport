@@ -11,6 +11,7 @@
 #include "race_audio.h"
 #include "audio_stream.h"
 #include "resource_stream.h"
+#include "hd.h"
 #include "scene_resources.h"
 #include "actors.h"
 #include "common.h"
@@ -1473,6 +1474,7 @@ uint32 resource_page_find_idx(uint32 resource_id, uint32 player_idx)
 static uint32 resource_page_install(uint32 resource_id, uint32 *pixels, uint32 page_kind, uint32 lower_half, uint32 header_token, const RESOURCE_ROUTE_RANGE route_ranges[4], uint32 group)
 {
     FUNCTION_MARKER(0x80034DEC, "SLUS_010.53");
+    hd_source_page_capture(resource_id, pixels, page_kind, lower_half);
     uint32 page_idx = resource_page_find_idx(resource_id, group), binding_idx;
     RESOURCE_PAGE *page;
     if (page_idx == 0xFFFFFFFF)

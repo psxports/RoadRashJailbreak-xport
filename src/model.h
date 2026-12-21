@@ -7,6 +7,7 @@ typedef struct MODEL_BINDING MODEL_BINDING;
 
 struct GEOMETRY_PIECE;
 struct GEOMETRY_MODEL;
+struct HD_MODEL_STATE;
 
 typedef struct MODEL_TRANSFORM
 {
@@ -91,6 +92,7 @@ typedef struct MODEL_OWNER
 
 struct MODEL_BINDING
 {
+    struct HD_MODEL_STATE *hd;
     const struct GEOMETRY_MODEL *geometry;
     struct GEOMETRY_CATALOGUE_ENTRY *catalogue;
     MODEL_TRANSFORM_RANGE transforms;
@@ -199,5 +201,9 @@ sint32 model_rotation_from_angles(sint32 pitch, sint32 yaw, sint32 roll, sint16 
 void scene_queue_draw_models(uint32 owner, uint32 player_index);
 
 uint32 model_render_queue_clear(void);
+
+uint32 model_contact_effect_active(const MODEL_BINDING *binding);
+
+const struct ACTOR_SPATIAL *model_shadow_plane(const MODEL_BINDING *binding, const sint32 **position, const sint16 **direction);
 
 #endif

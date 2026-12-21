@@ -77,6 +77,7 @@ uint32 music_stream_init(void);
 uint32 music_stream_start(void);
 
 uint32 music_stream_update(void);
+uint32 music_stream_owns_cd_mix(void);
 
 uint32 music_queue_submit(uint32 cache_idx, uint8 *payload);
 

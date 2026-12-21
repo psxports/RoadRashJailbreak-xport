@@ -823,7 +823,7 @@ uint32 rider_resolve_passing_contact(RIDER_ACTOR *rider, PASSING_ACTOR_STATE *ob
         {
             sound = 48;
             if (damage < 3 && !(rider->motion.state_flags & 0x8000))
-                sound = (damage < 2) ? ((((uint32)GetRCnt(0xF2000002) & 255) >> 6) + 50) : 18;
+                sound = (damage < 2) ? ((((uint32)runtime_frame_sample() & 255) >> 6) + 50) : 18;
             race_audio_play_positioned_sound(obstacle->spatial.position.x, obstacle->spatial.position.z, sound, 0);
             if (rider->motion.descriptor.state.tag < cur_session->player_count && rider_body_require(rider->motion.body)->mode < 2 && !session_state.race_control.demo_mode)
             {
@@ -3107,7 +3107,7 @@ uint32 rider_resolve_surface_contact(RIDER_ACTOR *rider, sint16 normal[3], uint3
     damage_level = rider_apply_collision_damage(rider, impact_speed, response_mode, 0x10000, mode);
     if (rider->motion.spatial.speed > 65918)
     {
-        uint32 sound = ((5 * (GetRCnt(0xF2000002) & 0xFFu)) >> 8) + 50;
+        uint32 sound = ((5 * (runtime_frame_sample() & 0xFFu)) >> 8) + 50;
         uint32 kind = contact_flags >> 4 & 0xF;
         int quiet = damage_level < 2;
         if (kind == 1)

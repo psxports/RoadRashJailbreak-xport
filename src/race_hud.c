@@ -7,6 +7,7 @@
 #include "race_audio.h"
 #include "rider.h"
 #include "race_hud.h"
+#include "hd.h"
 #include "actors.h"
 #include "ambient_actors.h"
 #include "rider_body.h"
@@ -917,7 +918,9 @@ static uint32 draw_target_label(uint32 *packet_base, RACE_HUD_PACKET *label_pack
 
     FUNCTION_MARKER(0x8005FAC4, "RASHCDG.BIN");
     RACE_HUD_PACKET_LAYOUT *label_layout = &race_hud.packet_layout[(uint32)(label_packet - race_hud.packet_storage)];
+    uint8 *hd_text_begin0 = cur_render_context->packet_cursor;
     text_draw_id(font_system.race_font_id, descriptor->label_id, label_layout->bounds.x, label_layout->bounds.y, render_context.race_ordering.player_hud_ot[player_index], 0x00808080);
+    hd_ui_hud_span(hd_text_begin0, cur_render_context->packet_cursor, race_hud.display_mode == 2 ? (player_index ? HD_UI_CANVAS_RIGHT : HD_UI_CANVAS_LEFT) : HD_UI_RIGHT, player_index);
     return 0;
 }
 
@@ -1115,6 +1118,7 @@ static uint32 emit_flat_quad(const uint16 vertices[8], const uint8 color[3], uin
     context = cur_render_context;
     XASSERT(context->packet_storage && 24 <= context->packet_bytes && (uintptr)packet >= (uintptr)context->packet_storage && (uintptr)packet - (uintptr)context->packet_storage <= context->packet_bytes - (24));
 
+    hd_ui_hud_region(packet, 24, race_hud.display_mode == 2 ? (player_index ? HD_UI_CANVAS_RIGHT : HD_UI_CANVAS_LEFT) : HD_UI_RIGHT, player_index);
     context->packet_cursor = packet + 24;
     return 0x800D6CB8;
 }
@@ -1363,13 +1367,17 @@ static void draw_rider_labels(RACE_HUD_PACKET *packets, uint32 player_index, RAC
         XASSERT(selected->descriptor);
 
         RACE_HUD_PACKET_LAYOUT *player_label_layout = &race_hud.packet_layout[(uint32)((packets + 17) - race_hud.packet_storage)];
+        uint8 *hd_label_begin = cur_render_context->packet_cursor;
         text_draw_id(font_system.race_font_id, selected->descriptor->label_id, player_label_layout->bounds.x, player_label_layout->bounds.y, ordering_slot, 0x00808080);
+        hd_ui_hud_span(hd_label_begin, cur_render_context->packet_cursor, HD_UI_LEFT, player_index);
     }
     other = race_hud.opponent[player_index];
     if (other && configuration[1].mode != 2)
     {
         RACE_HUD_PACKET_LAYOUT *opponent_label_layout = &race_hud.packet_layout[(uint32)((packets + 31) - race_hud.packet_storage)];
+        uint8 *hd_label_begin = cur_render_context->packet_cursor;
         text_draw_id(font_system.race_font_id, other->descriptor->label_id, opponent_label_layout->bounds.x, opponent_label_layout->bounds.y, ordering_slot, 0x00808080);
+        hd_ui_hud_span(hd_label_begin, cur_render_context->packet_cursor, HD_UI_RIGHT, player_index);
     }
 }
 
@@ -2097,6 +2105,12 @@ static uint8 *alloc_packet(uint32 bytes)
 static uint32 emit_panel_quad(uint32 *ordering_slot, sint32 x0, sint32 y0, sint32 x1, sint32 y1)
 {
     uint8 *packet = alloc_packet(28);
+    for (uint32 hd_player = 0; hd_player < cur_session->player_count; ++hd_player)
+    {
+        if (ordering_slot == render_context.race_ordering.player_hud_ot[hd_player])
+            hd_ui_hud_region(packet, 28, HD_UI_CENTER, hd_player);
+    }
+
     LINE_F4 *line = (LINE_F4 *)packet;
     uint32 *ordering_tag = ordering_slot;
     uint32 old = *ordering_tag;
@@ -2146,6 +2160,8 @@ static uint32 draw_rounds(uint32 *ordering_slot, RACE_HUD_PACKET *packets, uint3
         RACE_HUD_PACKET_LAYOUT *marker_layout = &race_hud.packet_layout[(uint32)((packets + 2) - race_hud.packet_storage)];
         sint32 marker_x = ((uint16)marker_layout->bounds.x) - (count >> 1) * width;
         sint32 last_x = box_x + width * ((sint32)count) - 1;
+        float hd_panel_center = box_x + width * count * 0.5f;
+        uint8 *hd_panel_begin = cur_render_context->packet_cursor;
         sint32 box_y = (uint16)box_layout->bounds.y;
         sint32 marker_y = (uint16)marker_layout->bounds.y;
         RACE_HUD_PACKET *source = packets + 2;
@@ -2202,6 +2218,11 @@ static uint32 draw_rounds(uint32 *ordering_slot, RACE_HUD_PACKET *packets, uint3
             RACE_HUD_PACKET_LAYOUT *edge_layout = &race_hud.packet_layout[(uint32)((packets + 51) - race_hud.packet_storage)];
             sint32 y = (uint16)edge_layout->bounds.y;
             panel_link = emit_panel_quad(ordering_slot, edge + 2, y + 1, last_x, y + 4) & 0xFFFFFF;
+        }
+        for (uint32 player = 0; player < game_state->player_count; ++player)
+        {
+            if (ordering_slot == render_context.race_ordering.player_hud_ot[player])
+                hd_ui_hud_centered_span(hd_panel_begin, cur_render_context->packet_cursor, hd_panel_center, player);
         }
     }
     uint32 *result_tag = ordering_slot;
@@ -2269,7 +2290,9 @@ static uint32 draw_status_message(RACE_HUD_PACKET *packets, RACE_HUD_BLINK *stat
     {
         sint32 width = ((sint32)race_hud.message_widths[(uint32)(string_id - 15)]) >> 1;
         RACE_HUD_PACKET_LAYOUT *status_layout = &race_hud.packet_layout[(uint32)((packets + 102) - race_hud.packet_storage)];
+        uint8 *hd_text_begin0 = cur_render_context->packet_cursor;
         text_draw_id(font_system.race_font_id, string_id, ((sint16)(status_layout->bounds.x - width)), ((sint16)((uint16)status_layout->bounds.y)), render_context.race_ordering.player_hud_ot[player_index], 0x70);
+        hd_ui_hud_span(hd_text_begin0, cur_render_context->packet_cursor, HD_UI_CENTER, player_index);
         return 0;
     }
     string_id = (((sint32)session_state.race_control.demo_mode) > 0) ? 26 : 27;
@@ -2282,9 +2305,13 @@ static uint32 draw_status_message(RACE_HUD_PACKET *packets, RACE_HUD_BLINK *stat
     {
         uint32 *link = render_context.race_ordering.player_hud_ot[player_index];
         RACE_HUD_PACKET_LAYOUT *message_layout0 = &race_hud.packet_layout[(uint32)((packets + 100) - race_hud.packet_storage)];
+        uint8 *hd_text_begin1 = cur_render_context->packet_cursor;
         text_draw_id(font_system.race_font_id, string_id, message_layout0->bounds.x, message_layout0->bounds.y, link, 0x00808080);
+        hd_ui_hud_span(hd_text_begin1, cur_render_context->packet_cursor, HD_UI_CANVAS_LEFT, player_index);
         RACE_HUD_PACKET_LAYOUT *message_layout1 = &race_hud.packet_layout[(uint32)((packets + 101) - race_hud.packet_storage)];
+        uint8 *hd_text_begin2 = cur_render_context->packet_cursor;
         text_draw_id(font_system.race_font_id, string_id, message_layout1->bounds.x, message_layout1->bounds.y, link, 0x00808080);
+        hd_ui_hud_span(hd_text_begin2, cur_render_context->packet_cursor, HD_UI_CANVAS_RIGHT, player_index);
     }
     return 0;
 }
@@ -2346,7 +2373,9 @@ static void draw_outcome_message(RACE_HUD_PACKET *packets, struct RIDER_ACTOR *r
     center_x = (uint16)message_layout->bounds.x;
     center_y = message_layout->bounds.y;
     ordering_slot = *ordering_table_entry;
+    uint8 *hd_text_begin0 = cur_render_context->packet_cursor;
     text_draw_id(font, string_id, ((sint16)(center_x - (line_width0 >> 1))), center_y, ordering_slot, 0x00808080);
+    hd_ui_hud_span(hd_text_begin0, cur_render_context->packet_cursor, HD_UI_CENTER, player_index);
     font = font_system.race_font_id;
     if (font == UINT32_MAX)
         return;
@@ -2354,7 +2383,9 @@ static void draw_outcome_message(RACE_HUD_PACKET *packets, struct RIDER_ACTOR *r
     center_x = (uint16)message_layout->bounds.x;
     center_y = (uint16)message_layout->bounds.y;
     ordering_slot = *ordering_table_entry;
+    uint8 *hd_text_begin1 = cur_render_context->packet_cursor;
     text_draw_id(font, (uint32)(string_id + 1), ((sint16)(center_x - (line_width1 >> 1))), ((sint16)(center_y + 2 * font_slots[font].max_height)), ordering_slot, 0x00808080);
+    hd_ui_hud_span(hd_text_begin1, cur_render_context->packet_cursor, HD_UI_CENTER, player_index);
     if (string_id == 15)
     {
         sint32 line_width2;
@@ -2367,7 +2398,9 @@ static void draw_outcome_message(RACE_HUD_PACKET *packets, struct RIDER_ACTOR *r
         center_y = (uint16)message_layout->bounds.y;
         height = ((sint16)font_slots[font].max_height);
         ordering_slot = *ordering_table_entry;
+        uint8 *hd_text_begin2 = cur_render_context->packet_cursor;
         text_draw_id(font, 17, ((sint16)(center_x - (line_width2 >> 1))), ((sint16)(center_y + 3 * height)), ordering_slot, 0x00808080);
+        hd_ui_hud_span(hd_text_begin2, cur_render_context->packet_cursor, HD_UI_CENTER, player_index);
     }
     if (font_system.race_font_id == UINT32_MAX)
         return;
@@ -2375,6 +2408,7 @@ static void draw_outcome_message(RACE_HUD_PACKET *packets, struct RIDER_ACTOR *r
     XASSERT(render_context.fixed_packets);
 
     background = &render_context.fixed_packets->hud_background;
+    hd_ui_hud_region(background, sizeof(*background), HD_UI_CENTER, player_index);
     uint32 background_addr = gpu_packet_link((uintptr)background);
     background->tag = (*ordering_slot) | 0x05000000;
     ordering_slot = *ordering_table_entry;
@@ -2548,6 +2582,12 @@ static uint32 draw_split_times(uint32 *ordering_slot, RACE_HUD_PACKET *packets, 
 static uint32 emit_line(uint32 *ordering_slot, sint32 x0, sint32 y0, sint32 x1, sint32 y1)
 {
     uint8 *packet = alloc_packet(16);
+    for (uint32 hd_player = 0; hd_player < cur_session->player_count; ++hd_player)
+    {
+        if (ordering_slot == render_context.race_ordering.player_hud_ot[hd_player])
+            hd_ui_hud_region(packet, 16, HD_UI_CENTER, hd_player);
+    }
+
     LINE_F2 *line = (LINE_F2 *)packet;
     uint32 *ordering_tag = ordering_slot;
 
@@ -2711,6 +2751,32 @@ static void draw_input_hint(uint32 *ordering_slot, RACE_HUD_PACKET *packets, RAC
     }
 }
 
+static void register_hd_player_layout(RACE_HUD_PACKET *packets, uint32 player_index, uint32 pursuit_layout)
+{
+    HD_UI_ANCHOR sidebar = race_hud.display_mode == 2 && player_index == 1 ? HD_UI_CANVAS_RIGHT : HD_UI_CANVAS_LEFT;
+    hd_ui_hud_region(packets, sizeof(*packets) * RACE_HUD_PACKET_COUNT, HD_UI_CENTER, player_index);
+    if (race_hud.display_mode == 2)
+        hd_ui_hud_region(packets, sizeof(*packets) * 9, sidebar, player_index);
+    else
+        hd_ui_hud_region(packets + 8, sizeof(*packets), HD_UI_RIGHT, player_index);
+    hd_ui_hud_region(packets + 9, sizeof(*packets) * 8, sidebar, player_index);
+    hd_ui_hud_region(packets + 17, sizeof(*packets) * 14, HD_UI_LEFT, player_index);
+    hd_ui_hud_region(packets + 31, sizeof(*packets) * 20, HD_UI_RIGHT, player_index);
+    if (race_hud.display_mode == 2)
+        hd_ui_hud_region(packets + 45, sizeof(*packets) * 5, sidebar, player_index);
+    hd_ui_hud_region(packets + 51, sizeof(*packets), sidebar, player_index);
+    if (pursuit_layout)
+        hd_ui_hud_region(packets + 53, sizeof(*packets) * 7, sidebar, player_index);
+    hd_ui_hud_region(packets + 60, sizeof(*packets) * 7, HD_UI_RIGHT, player_index);
+    hd_ui_hud_region(packets + 74, sizeof(*packets) * 7, HD_UI_RIGHT, player_index);
+    hd_ui_hud_region(packets + 84, sizeof(*packets) * 10, sidebar, player_index);
+    hd_ui_hud_region(packets + 94, sizeof(*packets) * 6, race_hud.display_mode == 2 ? sidebar : HD_UI_RIGHT, player_index);
+    hd_ui_hud_region(packets + 100, sizeof(*packets), HD_UI_CANVAS_LEFT, player_index);
+    hd_ui_hud_region(packets + 101, sizeof(*packets), HD_UI_CANVAS_RIGHT, player_index);
+    hd_ui_hud_region(packets + 104, sizeof(*packets), race_hud.display_mode == 2 ? sidebar : HD_UI_RIGHT, player_index);
+    hd_ui_hud_region(packets + 105, sizeof(*packets) * 4, HD_UI_CANVAS_STRETCH, player_index);
+}
+
 static uint32 draw_players(uint32 enabled)
 {
     SESSION_STATE *context;
@@ -2745,6 +2811,7 @@ static uint32 draw_players(uint32 enabled)
         separator->p[2].y = ((uint16)separator_bottom);
         separator->p[3].x = ((uint16)384);
         separator->p[3].y = ((uint16)separator_bottom);
+        hd_ui_hud_region(separator, sizeof(*separator), HD_UI_FRAME_STRETCH, 0);
         separator->tag = separator->tag & 0xFF000000 | (*ordering_slot) & 0xFFFFFF;
         *ordering_slot = (*ordering_slot) & 0xFF000000 | packet & 0xFFFFFF;
     }
@@ -2760,6 +2827,8 @@ static uint32 draw_players(uint32 enabled)
 
         uint32 *ordering_slot = render_context.race_ordering.player_hud_ot[(uint32)player_index];
         RACE_HUD_PACKET *packets = race_hud.packets[(uint32)player_index];
+        uint32 pursuit_layout = context->race_mode == 33 || ((context->race_mode & 1u) && context->rider[player_index] >= 18);
+        register_hd_player_layout(packets, player_index, pursuit_layout);
         RACE_HUD_DISPLAY *display = &race_hud.display[(uint32)player_index];
         RACE_HUD_BLINK *state = race_hud.blink[(uint32)player_index];
         RACE_HUD_PANEL *animation = race_hud.panels[(uint32)player_index];

@@ -1,3 +1,4 @@
+#include "runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -358,7 +359,7 @@ static uint32 apply_stage(uint32 group)
             rider_event_at(&placed_rider->events, 1)->arg = (uint16)224;
             rider_event_at(&placed_rider->events, 1)->code = (uint16)0;
             rider_event_set_count(&placed_rider->events, (uint8)2);
-            options |= 0x800 | (((3 * ((uint32)GetRCnt(0xF2000002) & 0xFF)) >> 7) + 5) << 16;
+            options |= 0x800 | (((3 * ((uint32)runtime_frame_sample() & 0xFF)) >> 7) + 5) << 16;
             actor_play_action(event, &placed_body->model, options);
         }
         else if (kind == 3)

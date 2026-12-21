@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "environment.h"
+#include "hd.h"
 #include "render.h"
 #include "resource_stream.h"
 #include "psx.h"
@@ -751,6 +752,7 @@ void sun_project(const uint16 position[4], uint32 *link, uint32 player_index)
     sint32 scale;
 
     FUNCTION_MARKER(0x8002C4F8, "SLUS_010.53");
+    hd_sun_capture(position, player_index);
     memset(&matrix, 0, sizeof(matrix));
     memcpy(matrix.m, actor->rotation.matrix.m, 18);
     SetRotMatrix(&matrix);
@@ -903,6 +905,7 @@ uint32 background_draw(uint32 player_index)
         horizon_draw_tiles(player_index);
     if (sky_state.mesh_enabled)
         sky_mesh_draw();
+    hd_background_capture(player_index);
     sky_enabled = sky_state.enabled;
     if (sky_enabled)
         return sky_draw(player_index);
@@ -912,6 +915,7 @@ uint32 background_draw(uint32 player_index)
 uint32 background_close(void)
 {
     FUNCTION_MARKER(0x80060754, "RASHCDI.BIN");
+    hd_background_reset();
     panorama_stream_close();
     horizon_state.enabled = 0;
     sky_state.enabled = 0;
@@ -922,6 +926,7 @@ uint32 background_init(void)
 {
     uint32 players;
     FUNCTION_MARKER(0x8006068C, "RASHCDI.BIN");
+    hd_background_reset();
     players = cur_session->player_count;
     if (players == 1)
     {

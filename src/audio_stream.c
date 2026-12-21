@@ -662,7 +662,6 @@ static const sint8 lead_chunks[MUSIC_TRACK_COUNT] = {7, 7, 33, 16, 17, 7, 7, 20,
 #ifdef AP_WEB
 static void music_file_event(uint8 status, uint8 *result)
 {
-    (void)result;
     if (status == CdlDataEnd)
         resource_stream_state.playback.refill_requested = 1;
 }
@@ -826,6 +825,15 @@ uint32 music_stream_start(void)
     return music_stream_prepare();
 }
 
+uint32 music_stream_owns_cd_mix(void)
+{
+#ifdef AP_WEB
+    return music_file.initialized && music_file.playing;
+#else
+    return 0;
+#endif
+}
+
 uint32 music_stream_update(void)
 {
     uint32 playback_mode = resource_stream_state.playback.mode;
@@ -926,7 +934,7 @@ static uint32 music_track_choose(void)
             resource_stream_state.playback.track_flags[index] &= ~2;
         }
     }
-    index = (count * (((uint32)GetRCnt(0xF2000002)) & 0xFF)) >> 8;
+    index = (count * (((uint32)runtime_frame_sample()) & 0xFF)) >> 8;
     for (attempt = 0; attempt < count; ++attempt)
     {
         uint32 flags = resource_stream_state.playback.track_flags[index];

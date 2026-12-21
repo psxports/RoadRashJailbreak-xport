@@ -1,3 +1,4 @@
+#include "runtime.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
@@ -2042,7 +2043,7 @@ static const ANIMATION_EVENT *dispatch_event(uint32 x, uint32 z, const ANIMATION
         triggered = 1;
     else if (descriptor & 0x20000000 && (flags >> 4 & 3) == 0 && !(flags & 0x40))
     {
-        uint32 sample = GetRCnt(0xF2000002) & 0xFF;
+        uint32 sample = runtime_frame_sample() & 0xFF;
 
         if ((9 * sample) >> 8 == 0)
             triggered = 1;
@@ -2057,13 +2058,13 @@ static const ANIMATION_EVENT *dispatch_event(uint32 x, uint32 z, const ANIMATION
         sound = (flags & 15) + 61;
     else if (kind == 0x09000000)
     {
-        uint32 sample = GetRCnt(0xF2000002) & 0xFF;
+        uint32 sample = runtime_frame_sample() & 0xFF;
 
         sound += ((descriptor >> 16 & 0xFF) * sample) >> 8;
     }
     else if (kind == 0x40000000)
     {
-        uint32 side = (GetRCnt(0xF2000002) & 0xFFu) >> 7;
+        uint32 side = (runtime_frame_sample() & 0xFFu) >> 7;
 
         sound = side + (((flags >> 4 & 3) == 1) ? 92 : 90);
     }

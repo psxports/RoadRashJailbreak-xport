@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "geometry.h"
+#include "hd.h"
 #include "xport.h"
 #include "resource_io.h"
 #include "common.h"
@@ -183,6 +184,7 @@ void geometry_file_end(GEOMETRY_FILE *file)
         heap_release(file->reservation);
     file->reservation = 0;
     file->active = 0;
+    hd_models_retire_file(file);
     model_geometry_file_retire(file);
     geometry_catalogue_retire_file(file);
 }

@@ -240,45 +240,65 @@ static uint32 game_run(void)
             rider_scene_init_animations();
             loading_bar_finish();
             state = cur_session;
+            runtime_loop_begin(1);
             for (;;)
             {
+                uint32 step, steps;
                 mode = ((sint8)state->mode);
-                if (!mode || mode == 2 || ((sint8)state->mode) == 5)
+                if (!mode || mode == 2 || mode == 5)
                     break;
                 if (!runtime_frame())
+                {
+                    runtime_loop_end();
                     return 0;
-                pad_process_input();
-                state = cur_session;
-                if (state->restart_pending)
-                {
-                    session_state.race_control.completion_delay = 0x00050000;
-                    session_state.race_control.rider_visibility_counts[1] = 0;
-                    session_state.race_control.rider_visibility_counts[0] = 0;
-                    race_step_actor_simulation(1094);
-                    camera_update(&cameras[0], 1094);
-                    if (cur_session->player_count >= 2)
-                        camera_update(&cameras[1], 1094);
-                    scene_update_visibility();
-                    animation_pool_step(&animation_pool);
-                    state = cur_session;
-                    state->restart_pending = (uint8)0;
                 }
-                else
+                steps = runtime_logic_steps(1);
+                for (step = 0; step < steps; ++step)
                 {
-                    render_update_timing();
+                    runtime_logic_begin_step();
+                    pad_process_input();
+                    state = cur_session;
+                    if (state->restart_pending)
+                    {
+                        session_state.race_control.completion_delay = 0x00050000;
+                        session_state.race_control.rider_visibility_counts[1] = 0;
+                        session_state.race_control.rider_visibility_counts[0] = 0;
+                        race_step_actor_simulation(1094);
+                        camera_update(&cameras[0], 1094);
+                        if (cur_session->player_count >= 2)
+                            camera_update(&cameras[1], 1094);
+                        scene_update_visibility();
+                        animation_pool_step(&animation_pool);
+                        state = cur_session;
+                        state->restart_pending = (uint8)0;
+                    }
+                    else
+                    {
+                        render_update_timing();
+                    }
+                    race_frame_update();
+                    state = cur_session;
+                    if (state->step_requested)
+                    {
+                        state->mode = (uint8)3;
+                        state = cur_session;
+                        state->step_requested = (uint8)0;
+                        audio_levels_suspend(1);
+                        audio_stream_mute(1);
+                        state = cur_session;
+                    }
+                    if (!runtime_logic_end_step())
+                        break;
+                    if (state->mode != mode)
+                        break;
                 }
-                race_frame_update();
-                state = cur_session;
-                if (state->step_requested)
+                if (!runtime_present())
                 {
-                    state->mode = (uint8)3;
-                    state = cur_session;
-                    state->step_requested = (uint8)0;
-                    audio_levels_suspend(1);
-                    audio_stream_mute(1);
-                    state = cur_session;
+                    runtime_loop_end();
+                    return 0;
                 }
             }
+            runtime_loop_end();
             render_wait_ready();
             resource_streams_close_race();
             session_prepare_group(2);
@@ -497,7 +517,7 @@ uint32 game_progress_apply_tour_result(void)
     interaction_count1 = player_profiles[0].statistics[1].knockdowns;
     game_progress.players[0].interactions[0] = (uint16)interaction_count0;
     game_progress.players[0].interactions[1] = (uint16)interaction_count1;
-    uint32 seed_tick = GetRCnt(0xF2000002) & 255;
+    uint32 seed_tick = runtime_frame_sample() & 255;
     random_seed((3305 * seed_tick) >> 6);
     inventory_mask = rider_states[0].inventory.inventory_mask;
     sel_item = rider_states[0].inventory.selected_item;
@@ -630,7 +650,7 @@ uint32 game_progress_apply_course_result(void)
     player_profiles[1].selected_amount = (uint8)sel_amount1;
     player_profiles[1].packed_amounts = packed_amounts1;
     game_progress.players[0].interactions[1] = (uint16)interaction_count1;
-    random_seed((3305 * ((uint32)GetRCnt(0xF2000002) & 255)) >> 6);
+    random_seed((3305 * ((uint32)runtime_frame_sample() & 255)) >> 6);
     outcome = player_profiles[0].result_status;
     if (outcome == 250 || outcome >= 4 && (uint32)(outcome - 250) >= 6)
     {
@@ -739,7 +759,7 @@ uint32 game_progress_apply_race_result(void)
         opponent_inventory[index].packed_amounts = rider->inventory.packed_amounts;
         ++rider;
     }
-    random_seed((3305 * ((uint32)GetRCnt(0xF2000002) & 255)) >> 6);
+    random_seed((3305 * ((uint32)runtime_frame_sample() & 255)) >> 6);
     menu_result_message.detail_image = 300;
     menu_result_message.outcome_image = 300;
     menu_statistics.winnings_target[1] = (uint16)0;

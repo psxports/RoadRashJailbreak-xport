@@ -154,6 +154,8 @@ extern RENDER_CONTEXT render_context;
 extern RENDER_CONTEXT *cur_render_context;
 
 uint32 render_update_timing(void);
+void render_logic_field(void);
+void render_publish_ready(void);
 
 uint32 loading_bar_begin(uint32 mode);
 uint32 loading_bar_draw(void);

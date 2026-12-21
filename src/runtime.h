@@ -17,6 +17,8 @@ struct HOST_CONTEXT
     DISPLAY_WAIT_SERVICE display_wait_service;
 };
 
+uint32 runtime_frame_sample(void);
+
 void host_context_bind(HOST_CONTEXT *host);
 
 /* Host device state is separate from original game arguments */
@@ -27,6 +29,15 @@ void host_exit_critical(void);
 
 int runtime_init(HOST_CONTEXT *host);
 int runtime_frame(void);
+int runtime_present(void);
+void runtime_loop_begin(uint32 fields_per_step);
+void runtime_loop_end(void);
+sint32 runtime_loop_active(void);
+uint32 runtime_logic_steps(uint32 fields_per_step);
+void runtime_logic_begin_step(void);
+uint32 runtime_logic_end_step(void);
+void runtime_movie_begin(void);
+void runtime_movie_end(void);
 
 typedef struct GAME_TIMER
 {
