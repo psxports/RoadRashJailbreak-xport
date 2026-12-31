@@ -41,6 +41,11 @@
     <WholeProgramOptimization>false</WholeProgramOptimization>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <USE_NET Condition="'$(USE_NET)'==''">1</USE_NET>
+    <UseXcrt Condition="'$(USE_NET)'=='1'">false</UseXcrt>
+  </PropertyGroup>
+  <Import Project="..\..\..\..\xport\src\platform\win\net.props" />
   <ImportGroup Label="ExtensionSettings">
     <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.props" />
   </ImportGroup>
@@ -73,8 +78,8 @@
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <CompileAs>CompileAsC</CompileAs>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
-      <PreprocessorDefinitions Condition="'$(Configuration)'=='Debug'">GAPI_OGL;_CRT_SECURE_NO_WARNINGS;_WINSOCKAPI_;XPORT_ASSERT_ALWAYS=1;WND_TITLE="Road Rash: Jailbreak (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <PreprocessorDefinitions Condition="'$(Configuration)'=='Release'">GAPI_OGL;_CRT_SECURE_NO_WARNINGS;_WINSOCKAPI_;XPORT_ASSERT_ALWAYS=1;WND_TITLE="Road Rash: Jailbreak (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Debug'">GAPI_OGL;_CRT_SECURE_NO_WARNINGS;XPORT_ASSERT_ALWAYS=1;WND_TITLE="Road Rash: Jailbreak (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Release'">GAPI_OGL;_CRT_SECURE_NO_WARNINGS;XPORT_ASSERT_ALWAYS=1;WND_TITLE="Road Rash: Jailbreak (xport)";WND_WIDTH=960;WND_HEIGHT=720;FIELD_RATE=60;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(ProjectDir)..\..;$(ProjectDir)..\..\..\..\xport\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <ProgramDataBaseFileName>$(IntDir)RRJ-compile.pdb</ProgramDataBaseFileName>
     </ClCompile>
@@ -113,6 +118,9 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\runtime.c" />
+    <ClCompile Include="..\..\online.c" />
+    <ClCompile Include="..\..\online_ui.c" />
+    <ClInclude Include="..\..\online.h" />
     <ClCompile Include="..\..\hd.c" />
     <ClCompile Include="..\..\session.c">
       <WholeProgramOptimization>false</WholeProgramOptimization>

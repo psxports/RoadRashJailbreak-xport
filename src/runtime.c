@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "runtime.h"
+#include "online.h"
 #include "hd.h"
 #include "model.h"
 #include "arena_actors.h"
@@ -55,6 +56,12 @@ static struct
     uint32 movie, reseed;
     uint8 mode;
 } logic_loop;
+
+static void runtime_cleanup(void)
+{
+    online_close();
+    hd_free();
+}
 
 int runtime_init(HOST_CONTEXT *host)
 {
@@ -281,13 +288,13 @@ int runtime_init(HOST_CONTEXT *host)
     memset(&panorama_stream, 0, sizeof(panorama_stream));
     random_seed(0);
     logic_loop.active = 0;
-    xport_set_cleanup(hd_free);
+    xport_set_cleanup(runtime_cleanup);
     return gpu_bind_psyq_state(&gpu_state) && data_files_init();
 }
 
 void pad_port_read(uint32 controller, uint8 packet[4])
 {
-    uint32 buttons = PadRead(controller);
+    uint32 buttons = online_pad(controller);
     packet[0] = 0;
     packet[1] = 0x41;
     packet[2] = (uint8)(~buttons >> 8);
@@ -297,9 +304,18 @@ void pad_port_read(uint32 controller, uint8 packet[4])
 static uint64 entropy_field = UINT64_MAX;
 static uint32 entropy_state;
 
+void runtime_reset_frame_sample(void)
+{
+    entropy_field = UINT64_MAX;
+}
+
 uint32 runtime_frame_sample(void)
 {
+#if USE_NET
+    uint64 field = online_active() ? online_field() : xport_frame();
+#else
     uint64 field = xport_frame();
+#endif
     if (field != entropy_field)
     {
         entropy_field = field;

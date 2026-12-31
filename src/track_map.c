@@ -555,7 +555,7 @@ static uint32 race_layout_load(const char *prefix)
     capacity = resource_cache_storage.entry_count << 14;
     XASSERT(!(!prefix || !capacity));
 
-    path_length = snprintf(path, sizeof(path), "%sgrf%1d.txt", prefix, ((sint32)cur_session->player_count));
+    path_length = snprintf(path, sizeof(path), "%sgrf%1d.txt", prefix, ((sint32)course_asset_players(cur_session)));
     XASSERT(!(path_length < 0 || (uint32)path_length >= sizeof(path)));
 
     handle = data_file_open_device(path, data_file_service.default_device);
@@ -1877,7 +1877,7 @@ static uint32 track_map_load(const char *prefix)
     FUNCTION_MARKER(0x8006ABC8, "RASHCDI.BIN");
     XASSERT(prefix);
 
-    path_length = snprintf(path, sizeof(path), "%s%d.MAP", prefix, ((sint32)cur_session->player_count));
+    path_length = snprintf(path, sizeof(path), "%s%d.MAP", prefix, ((sint32)course_asset_players(cur_session)));
     XASSERT(!(path_length < 0 || (uint32)path_length >= sizeof(path)));
 
     bytes = data_file_load_heap(path, &buffer, &reservation);

@@ -124,6 +124,9 @@ struct MODEL_BINDING
     uint8 effect_head;
 };
 
+#if USE_NET
+uint32 model_rider_material(uint32 rider);
+#endif
 uint32 model_get_dimensions(const MODEL_BINDING *binding, uint32 index, uint32 output[3]);
 uint32 model_select_material(MODEL_BINDING *binding, uint32 id);
 uint32 model_select_geometry(MODEL_BINDING *binding, uint32 kind, uint32 selector, uint32 allocate);

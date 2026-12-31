@@ -1,4 +1,5 @@
 #include "hd.h"
+#include "online.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -91,6 +92,28 @@ static uint32 menu_release_runtime(void)
     return loading_bar_begin(1);
 }
 
+static void menu_apply_race(void)
+{
+#if USE_NET
+    if (online_active())
+    {
+        session_init_startup_defaults();
+        online_apply_options();
+        cur_session->mode = 1;
+        runtime_reset_frame_sample();
+        random_seed(0);
+    }
+#endif
+    race_setup_apply_menu();
+#if USE_NET
+    if (online_active() && game_options.mode == 4)
+    {
+        cur_session->player_count = 2;
+        player_profiles[1].vehicle_variant = 2;
+    }
+#endif
+}
+
 uint32 menu_run_startup(void)
 {
     FUNCTION_MARKER(0x8007FEDC, "RASHCDF.BIN");
@@ -105,8 +128,9 @@ uint32 menu_run_startup(void)
     menu_reset_hierarchy(1);
 #endif
     menu_reset_choices();
-    menu_run();
-    race_setup_apply_menu();
+    if (!online_active())
+        menu_run();
+    menu_apply_race();
     return menu_release_runtime();
 }
 
@@ -277,6 +301,116 @@ static void menu_render_frame(void)
     }
 }
 
+#if USE_NET
+enum
+{
+    MULTIPLAYER_MENU = 29,
+    FIRST_CHOICE = 2,
+    SECOND_CHOICE = 3
+};
+
+static enum
+{
+    MULTIPLAYER_SPLIT,
+    MULTIPLAYER_ROOT,
+    MULTIPLAYER_ONLINE
+} multiplayer_page;
+
+const char *menu_multiplayer_label(const MENU_HEADER *menu, const MENU_ENTRY *entry)
+{
+    if (menu->kind == 30 && multiplayer_page == MULTIPLAYER_ONLINE)
+    {
+        if (entry == menu->entries + 3 || entry == menu->entries + 4)
+            return "";
+        if (entry->kind == 9)
+            return entry->rect_label->label_id == 1548 ? ": Back" : ": Select";
+    }
+    if (menu->kind != MULTIPLAYER_MENU || multiplayer_page == MULTIPLAYER_SPLIT)
+        return NULL;
+    if (multiplayer_page == MULTIPLAYER_ONLINE && online_ui_caption())
+        return online_ui_caption();
+    if (entry->kind == 9)
+    {
+        if (entry->rect_label->label_id == 1548)
+            return ": Back";
+        return NULL;
+    }
+    if (multiplayer_page == MULTIPLAYER_ONLINE)
+        return NULL;
+    if (entry == menu->entries + FIRST_CHOICE)
+        return "Online";
+    if (entry == menu->entries + SECOND_CHOICE)
+        return "Split Screen";
+    return "";
+}
+
+const char *menu_multiplayer_help(const MENU_HEADER *menu)
+{
+    if (menu->kind != MULTIPLAYER_MENU || multiplayer_page == MULTIPLAYER_SPLIT)
+        return NULL;
+    if (multiplayer_page == MULTIPLAYER_ONLINE)
+    {
+        if (online_ui_mode_row() == 3)
+            return "Two sidecars race head to head with computer passengers.";
+        if (online_ui_mode_row() == 4)
+            return "Set the fastest time. Both riders race together without traffic.";
+        return NULL;
+    }
+    return menu->selected == SECOND_CHOICE ? "Two riders, two controllers." : "Race another rider online.";
+}
+
+static uint32 menu_multiplayer_input(MENU_HEADER *menu)
+{
+    if (multiplayer_page == MULTIPLAYER_ONLINE)
+    {
+        menu_frame_state.idle_ticks = 0;
+        if (!online_ui_input())
+            multiplayer_page = MULTIPLAYER_ROOT;
+        menu->selected = FIRST_CHOICE + online_ui_mode_row();
+        return 2;
+    }
+    uint32 player;
+    for (player = 0; player < 2; ++player)
+    {
+        const PAD_BUTTON *buttons = pad_latched[player].buttons;
+        if ((sint8)buttons[6].event <= 0 && (multiplayer_page == MULTIPLAYER_SPLIT || (sint8)buttons[5].event <= 0))
+            continue;
+        frontend_audio_play_effect(3);
+        if (multiplayer_page == MULTIPLAYER_ROOT)
+        {
+            menu_selection_state.next_id = (uint16)menu_routes.back[MULTIPLAYER_MENU];
+            menu_navigation_state.actions = 4;
+            return 1;
+        }
+        menu->selected = SECOND_CHOICE;
+        multiplayer_page = MULTIPLAYER_ROOT;
+        return 2;
+    }
+    if (multiplayer_page == MULTIPLAYER_SPLIT)
+        return menu_input_default(menu);
+    for (player = 0; player < 2; ++player)
+    {
+        const PAD_BUTTON *buttons = pad_latched[player].buttons;
+        if (buttons[2].event || buttons[3].event)
+        {
+            menu->selected = menu->selected == FIRST_CHOICE ? SECOND_CHOICE : FIRST_CHOICE;
+            frontend_audio_play_effect(0);
+            return 2;
+        }
+        if ((sint8)buttons[7].event > 0)
+        {
+            frontend_audio_play_effect(2);
+            multiplayer_page = menu->selected == FIRST_CHOICE ? MULTIPLAYER_ONLINE : MULTIPLAYER_SPLIT;
+            if (multiplayer_page == MULTIPLAYER_ONLINE)
+                online_ui_begin();
+            menu->selected = FIRST_CHOICE;
+            return 2;
+        }
+    }
+    return 0;
+}
+#endif
+
 static uint32 menu_prepare_iteration(void)
 {
     uint32 sequence;
@@ -348,6 +482,9 @@ static uint32 menu_run(void)
             runtime_loop_end();
             return 0;
         }
+#if USE_NET
+        online_ui_frame();
+#endif
         fields_per_step = menu_video_state.transition_delay > 0 && menu_video_state.transition_delay < 128 ? 1 : (menu_video_state.flags & 1 ? 4 : 2);
         steps = runtime_logic_steps(fields_per_step);
         for (step = 0; step < steps && cur_session->mode == 2; ++step)
@@ -376,7 +513,15 @@ uint32 menu_run_session(void)
     FUNCTION_MARKER(0x8007FF4C, "RASHCDF.BIN");
     menu_prepare_runtime();
     menu_init();
-    if (session_state.race_control.demo_mode)
+#if USE_NET
+    if (online_ui_resuming())
+    {
+        multiplayer_page = MULTIPLAYER_ONLINE;
+        menu = MULTIPLAYER_MENU;
+    }
+    else
+#endif
+        if (session_state.race_control.demo_mode)
     {
         game_options.demo_menu = (uint8)(game_options.demo_menu + 1);
         if (((sint8)game_options.demo_menu) >= 38)
@@ -458,7 +603,7 @@ uint32 menu_run_session(void)
         linked = ((sint16)menu_headers[(uint32)linked]->parent);
     }
     menu_run();
-    race_setup_apply_menu();
+    menu_apply_race();
     return menu_release_runtime();
 }
 
@@ -757,6 +902,10 @@ static uint32 menu_apply_transition(void)
         menu->selected = ((uint16)default_entry);
     }
     next = menu_selection_state.next_id;
+#if USE_NET
+    if (next == MULTIPLAYER_MENU && !(current == 30 && multiplayer_page == MULTIPLAYER_ONLINE))
+        multiplayer_page = current == 4 ? MULTIPLAYER_ROOT : MULTIPLAYER_SPLIT;
+#endif
     menu_table = menu_headers;
     menu_selection_state.cur_id = ((uint16)next);
     menu = menu_table[((next < 32768) ? next : (next | 0xffff0000))];
@@ -859,6 +1008,14 @@ uint32 menu_update(void)
     if (menu_video_state.flags & 4)
         menu_video_apply_stop_request();
     menu = menu_selection_state.current_menu;
+#if USE_NET
+    if (menu->kind == 30 && online_ui_picker())
+    {
+        menu_frame_state.idle_ticks = 0;
+        online_ui_pick_input(menu);
+        return 4;
+    }
+#endif
     list = menu->entries;
     menu_selection_state.current_entry = list ? (list + ((sint32)((uint32)(sint16)menu->selected))) : 0;
     resource_select_entry(menu_selection_state.current_entry);
@@ -1444,6 +1601,9 @@ uint32 menu_callbacks_init_input(void)
     {
         menu_callbacks.input[58 - index] = menu_input_default;
     }
+#if USE_NET
+    menu_callbacks.input[MULTIPLAYER_MENU] = menu_multiplayer_input;
+#endif
     menu_callbacks.input[0] = menu_advance_after_movie;
     menu_callbacks.input[3] = menu_advance_after_delay;
     menu_callbacks.input[42] = menu_input_submenu;

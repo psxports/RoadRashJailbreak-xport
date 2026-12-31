@@ -4,6 +4,7 @@
 
 #include "track_map.h"
 #include "session.h"
+#include "online.h"
 #include "race_audio.h"
 #include "rider.h"
 #include "race_hud.h"
@@ -2938,6 +2939,11 @@ static uint32 draw_players(uint32 enabled)
 uint32 race_hud_draw(void)
 {
     FUNCTION_MARKER(0x8005E848, "RASHCDG.BIN");
+#if USE_NET
+    const char *status = online_status();
+    if (status && race_hud.enabled && font_system.race_font_id < FONT_SLOT_COUNT)
+        font_draw_text(font_system.race_font_id, (const uint8 *)status, 100, 8, render_context.race_ordering.player_hud_ot[0], 0x40acff);
+#endif
     return draw_players(race_hud.enabled);
 }
 

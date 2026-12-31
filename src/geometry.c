@@ -821,6 +821,52 @@ const char *rider_resource_name(uint32 kind, uint32 rider)
     return names[kind][rider];
 }
 
+#if USE_NET
+/* The stock level pack only contains bikes for one difficulty */
+static void load_online_bike(uint32 rider)
+{
+    char path[40];
+    uint32 tier = rider % 3 + 1;
+    uint32 material = model_rider_material(rider);
+    uint32 id = 100 + (rider % 9 >= 3 && rider % 9 < 6 ? rider - 3 : rider);
+    for (uint32 texture = 1;; --texture)
+    {
+        if (texture ? model_material_index(material) < 0 : rider % 9 < 6 && geometry_catalogue_find(id) < 0)
+        {
+            uint32 bytes;
+            snprintf(path, sizeof(path), "DATA\\BBLEVEL%u.%s", tier, texture ? "TEX" : "GEO");
+            GEOMETRY_FILE *file = geometry_file_load(path, 0, &bytes);
+            if (!file)
+                return;
+            for (uint32 pos = 0; bytes - pos >= 12;)
+            {
+                const GEOMETRY_CHUNK_HEADER *chunk = (const GEOMETRY_CHUNK_HEADER *)geometry_file_bytes(file, pos, 12);
+                uint32 length = chunk->prefix.length;
+                if (length < 12 || length > bytes - pos)
+                    break;
+                if (texture && chunk->prefix.tag == 0x5443454C && length >= 24 && geometry_file_bytes(file, pos, 24)[16] == material)
+                {
+                    model_material_load_texture((uint8 *)geometry_file_bytes(file, pos, length), length);
+                    break;
+                }
+                if (!texture && chunk->prefix.tag == 0x33444D52 && chunk->key == id)
+                {
+                    uint32 identity;
+                    sint32 index = geometry_load_group(&identity, file, pos, length, 1);
+                    if (index >= 0)
+                        geometry_publish_group(index, identity);
+                    break;
+                }
+                pos += length;
+            }
+            geometry_file_release(file);
+        }
+        if (!texture)
+            break;
+    }
+}
+#endif
+
 sint32 geometry_load_background(sint32 level)
 {
     static const char *const background_names[] = {"bblevel1", "bblevel2", "bblevel3", "bblevJBD", "bblevJBK"};
@@ -854,6 +900,10 @@ sint32 geometry_load_background(sint32 level)
     for (player = 0; player < players; ++player)
     {
         rider = cur_session->rider[(uint32)player];
+#if USE_NET
+        if (online_course_players())
+            load_online_bike(rider);
+#endif
         if ((rider - 6 < 3 || rider - 15 < 3) && geometry_catalogue_find(rider + 100) == -1)
         {
             const char *name = rider_resource_name(0, cur_session->rider[(uint32)player]);
@@ -881,7 +931,7 @@ uint32 geometry_load_traffic(sint32 level)
     char texture[104];
     FUNCTION_MARKER(0x8005C630, "RASHCDI.BIN");
     state = cur_session;
-    players = state->player_count;
+    players = course_asset_players(state);
     number[0] = (char)((uint32)(level / 10) + 48);
     number[1] = (char)((uint32)(level % 10) + 48);
     number[2] = 0;

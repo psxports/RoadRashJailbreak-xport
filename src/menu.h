@@ -18,6 +18,11 @@ typedef struct MENU_FRAME_STATE
 
 extern MENU_FRAME_STATE menu_frame_state;
 
+#if USE_NET
+const char *menu_multiplayer_label(const MENU_HEADER *menu, const MENU_ENTRY *entry);
+const char *menu_multiplayer_help(const MENU_HEADER *menu);
+#endif
+
 uint32 menu_run_startup(void);
 uint32 menu_run_session(void);
 

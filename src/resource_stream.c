@@ -1815,7 +1815,7 @@ static void bind_graph_file(RESOURCE_GRAPH *graph)
 uint32 resource_graph_load(void)
 {
     RESOURCE_GRAPH *graph = &resource_route_state.graph;
-    const char *name = cur_session->player_count == 2 ? "STREAM2.GRF" : "STREAM1.GRF";
+    const char *name = course_asset_players(cur_session) == 2 ? "STREAM2.GRF" : "STREAM1.GRF";
     uint32 handle, size, read_bytes;
     FUNCTION_MARKER(0x800244E0, "SLUS_010.53");
     handle = data_file_open_asset(name);
@@ -2013,17 +2013,17 @@ void resource_routes_open(void)
     uint32 stream_bytes;
     FUNCTION_MARKER(0x80023498, "SLUS_010.53");
     context = cur_session;
-    sprintf(name, "STREAM%d.TOC", (sint32)context->player_count);
+    sprintf(name, "STREAM%d.TOC", (sint32)course_asset_players(context));
     uint32 loaded = resource_stream_index_load(&resource_route_state.stream_index, name);
     XASSERT(loaded);
     context = cur_session;
-    sprintf(name, "STREAM%d.RLS", (sint32)context->player_count);
+    sprintf(name, "STREAM%d.RLS", (sint32)course_asset_players(context));
     if (!resource_scene_routes_load(name))
         scene_route_table_close(&resource_route_state.scene_table);
     context = cur_session;
     resource_route_state.scene_table.selected[1] = 0;
     resource_route_state.scene_table.selected[0] = 0;
-    sprintf(name, "STREAM%d.STR", (sint32)context->player_count);
+    sprintf(name, "STREAM%d.STR", (sint32)course_asset_players(context));
     handle = data_file_open_asset(name);
     resource_route_state.stream_handle = handle;
     resource_route_state.stream_pos = 0;
@@ -2110,7 +2110,7 @@ static uint32 preload(void)
     uint32 more_players;
     FUNCTION_MARKER(0x80023714, "SLUS_010.53");
     context = cur_session;
-    file_player_count = context->player_count;
+    file_player_count = course_asset_players(context);
     course_id = context->course_id;
     sprintf(name, "race%d_%ld.stp", file_player_count, (long)course_id);
     player_count = cur_session->player_count;

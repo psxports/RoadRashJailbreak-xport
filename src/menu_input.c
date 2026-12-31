@@ -9,6 +9,7 @@
 #include "session.h"
 #include "menu_entries.h"
 #include "menu.h"
+#include "online.h"
 #include "save.h"
 #include "actors.h"
 #include "menu_input.h"
@@ -3198,6 +3199,10 @@ void resource_select_entry(MENU_ENTRY *entry)
             root_slot = (((sint32)((uint32)(sint8)player_profiles[0].rider)) < 18) ? (&resource_directory[20]) : (&resource_directory[21]);
         if (root_slot)
             resource_selection_state.current_root = *root_slot;
+#if USE_NET
+        if (online_ui_picker() && (selector == 34 || selector == 35))
+            resource_selection_state.current_root = online_ui_resource(selector);
+#endif
     }
     prev_option = resource_selection_state.current_option;
     resource = resource_selection_state.current_root;

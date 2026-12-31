@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "input.h"
+#include "online.h"
 #include "xport.h"
 #include "psx.h"
 #include "effects.h"
@@ -23,7 +24,7 @@
 
 void input_read(void)
 {
-    uint32 buttons = PadRead(0) ^ 0xffff;
+    uint32 buttons = online_pad(0) ^ 0xffff;
     pad_ports[0].status = 0;
     pad_ports[0].type = 0x41;
     pad_ports[0].payload[0] = (uint8)(buttons >> 8);

@@ -624,7 +624,7 @@ static void load_configuration(void)
     }
     actor_pools_allocate_secondary();
     actor_pools_init();
-    path[sizeof("DATA\\STARTDF") - 1] = cur_session->player_count < 2 ? 'A' : 'B';
+    path[sizeof("DATA\\STARTDF") - 1] = course_asset_players(cur_session) < 2 ? 'A' : 'B';
     {
         uint32 file_handle = data_file_open(path);
         reservation = 0;

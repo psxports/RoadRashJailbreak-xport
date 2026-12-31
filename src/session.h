@@ -195,6 +195,20 @@ typedef struct SESSION_STATE
 extern SESSION_STATE session_state;
 extern SESSION_STATE *cur_session;
 
+#if USE_NET
+uint32 online_course_players(void);
+#endif
+
+static inline uint32 course_asset_players(const SESSION_STATE *state)
+{
+#if USE_NET
+    uint32 family = online_course_players();
+    if (family)
+        return family;
+#endif
+    return state->player_count;
+}
+
 void session_init_startup_defaults(void);
 
 #endif

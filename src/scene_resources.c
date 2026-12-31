@@ -253,7 +253,7 @@ uint32 gamebin_load(void)
 
     FUNCTION_MARKER(0x800619A0, "RASHCDI.BIN");
     sky_mesh_disable();
-    path_length = snprintf(path, sizeof(path), "data\\gamebin%d.dat", ((sint32)cur_session->player_count));
+    path_length = snprintf(path, sizeof(path), "data\\gamebin%d.dat", ((sint32)course_asset_players(cur_session)));
     XASSERT(path_length >= 0 && (uint32)path_length < sizeof(path));
     handle = data_file_open_device(path, data_file_service.default_device);
     if ((sint32)handle < 0)

@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include "xport.h"
+#include "online.h"
 #include "font.h"
 #include "menu_render.h"
 #include "menu.h"
@@ -1128,6 +1129,24 @@ uint32 info_panel_draw(MENU_HEADER *menu, MENU_ENTRY *entry)
     if (menu_font_ids[1] == UINT32_MAX || !((sint8)font_slots[menu_font_ids[1]].loaded))
         return 1;
     selector = entry->info_panel->selector;
+#if USE_NET
+    if (selector == 14)
+    {
+        const char *help = menu_multiplayer_help(menu);
+        if (help)
+        {
+            uint8 text[96];
+            snprintf((char *)text, sizeof(text), "%s", help);
+            font = menu_font_ids[0];
+            if (font != UINT32_MAX)
+            {
+                font_slots[font].palette_index = 0;
+                text_draw_wrapped(font, text, rect->rectangle, 1, menu_draw_state.primary_ot + menu_draw_state.layer + 1, 0xA08C8C);
+            }
+            return 1;
+        }
+    }
+#endif
     if (entry->flags & 8192)
     {
         switch (selector)
@@ -1298,6 +1317,11 @@ uint32 menu_draw_choice_label(MENU_HEADER *menu, MENU_ENTRY *entry)
     uint32 font;
     uint32 *link;
     FONT_SLOT *record;
+#if USE_NET
+    const char *caption = menu_multiplayer_label(menu, entry);
+    if (caption && !*caption)
+        return 1;
+#endif
     int eligible = 1;
     if (entry->flags & 32 && !(menu->flags & 2))
         return 1;
@@ -1336,7 +1360,12 @@ uint32 menu_draw_choice_label(MENU_HEADER *menu, MENU_ENTRY *entry)
 
         link = menu_draw_state.primary_ot + ot_index;
         record->palette_index = (uint8)0;
-        text_draw_id(menu_font_ids[0], label->label_id, ((sint16)label->x), ((sint16)label->y), link, color);
+#if USE_NET
+        if (caption)
+            font_draw_text(font, (const uint8 *)caption, label->x, label->y, link, color);
+        else
+#endif
+            text_draw_id(menu_font_ids[0], label->label_id, ((sint16)label->x), ((sint16)label->y), link, color);
     }
     ot_index = (sint8)menu_draw_state.layer + 4;
     XASSERT(menu_draw_state.primary_ot && ot_index >= 0 && ot_index < 72);
@@ -1544,6 +1573,11 @@ uint32 menu_draw_sprite_label(MENU_HEADER *menu, MENU_ENTRY *entry)
     uint32 mode;
     if (entry->flags & 32 && !(menu->flags & 2))
         return 1;
+#if USE_NET
+    const char *caption = menu_multiplayer_label(menu, entry);
+    if (caption && !*caption)
+        return 1;
+#endif
     font = menu_font_ids[2];
     if (font != UINT32_MAX && font_slots[font].loaded)
     {
@@ -1553,7 +1587,12 @@ uint32 menu_draw_sprite_label(MENU_HEADER *menu, MENU_ENTRY *entry)
         ot_index = (sint8)menu_draw_state.layer + 1;
         XASSERT(menu_draw_state.primary_ot && ot_index >= 0 && ot_index < 72);
 
-        text_draw_aligned_id(font, id, entry->rect_label->rectangle, (menu_draw_state.primary_ot + ot_index), color, mode);
+#if USE_NET
+        if (caption)
+            font_draw_aligned(font, (const uint8 *)caption, entry->rect_label->rectangle, menu_draw_state.primary_ot + ot_index, color, mode);
+        else
+#endif
+            text_draw_aligned_id(font, id, entry->rect_label->rectangle, (menu_draw_state.primary_ot + ot_index), color, mode);
     }
     ot_index = (sint8)menu_draw_state.layer + 5;
     XASSERT(menu_draw_state.primary_ot && ot_index >= 0 && ot_index < 72);
@@ -2466,12 +2505,20 @@ static uint32 menu_draw_entries(MENU_HEADER *menu)
     sint32 count;
     if (!menu->entries)
         return 0;
+#if USE_NET
+    if (menu->kind == 29 && !menu->phase && online_ui_draw(menu))
+        return 0;
+#endif
     count = ((sint16)menu->count);
     if (count <= 0)
         return count;
     do
     {
         MENU_ENTRY *entry = menu->entries + ((sint32)((uint32)offset));
+#if USE_NET
+        if (menu->kind == 30 && online_ui_picker())
+            entry = online_ui_picker_entry(entry);
+#endif
         MENU_ENTRY_FN function = table[(uint32)((sint32)((sint16)entry->kind))];
         if (function)
         {

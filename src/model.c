@@ -32,6 +32,14 @@
 
 static const uint8 rider_initial_materials[] = {6, 79, 112, 67, 80, 113, 6, 79, 112, 7, 81, 114, 68, 82, 145, 7, 81, 114, 57, 57, 146};
 
+#if USE_NET
+uint32 model_rider_material(uint32 rider)
+{
+    XASSERT(rider < sizeof(rider_initial_materials));
+    return rider_initial_materials[rider];
+}
+#endif
+
 uint32 model_get_dimensions(const MODEL_BINDING *binding, uint32 index, uint32 output[3])
 {
     uint32 scaled_extents[3];

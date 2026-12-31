@@ -1501,7 +1501,7 @@ uint32 rider_pool_load(const uint8 *placement_bytes, sint32 bytes)
     if (mode & 4)
     {
         if (!state->opponent_flags)
-            requested = mode & 8 ? 2 : 1;
+            requested = mode & 8 ? 2 : players;
         else if (state->opponent_flags == 2)
             requested = mode & 8 ? 4 : 3;
     }
@@ -1560,6 +1560,23 @@ uint32 rider_pool_load(const uint8 *placement_bytes, sint32 bytes)
         input += 4;
         special += (sint32)placements[index].rider_choice >= 17;
     }
+#if USE_NET
+    if (players == 2 && online_course_players() == 1)
+    {
+        /* Reserve two human slots and keep the police at the end of the grid */
+        placements[1].progress_offset = placements[0].progress_offset;
+        placements[1].lateral_offset = placements[0].lateral_offset + (placements[0].lateral_offset > 0 ? -144180 : 144180);
+        sint32 regular = requested - special;
+        if (regular > 14)
+        {
+            memmove(placements + 14, placements + regular, special * sizeof(*placements));
+            requested = 14 + special;
+            regular = 14;
+        }
+        for (index = 2; index < regular; ++index)
+            placements[index].rider_choice = index - 1;
+    }
+#endif
     state = cur_session;
     mode = state->race_mode;
     if (mode == 17)

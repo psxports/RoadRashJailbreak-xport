@@ -17,6 +17,7 @@ struct HOST_CONTEXT
     DISPLAY_WAIT_SERVICE display_wait_service;
 };
 
+void runtime_reset_frame_sample(void);
 uint32 runtime_frame_sample(void);
 
 void host_context_bind(HOST_CONTEXT *host);

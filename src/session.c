@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "session.h"
+#include "online.h"
 #include "audio.h"
 #include "common.h"
 #include "menu_entries.h"
@@ -240,6 +241,7 @@ static uint32 game_run(void)
             rider_scene_init_animations();
             loading_bar_finish();
             state = cur_session;
+            online_race_begin();
             runtime_loop_begin(1);
             for (;;)
             {
@@ -255,6 +257,14 @@ static uint32 game_run(void)
                 steps = runtime_logic_steps(1);
                 for (step = 0; step < steps; ++step)
                 {
+                    sint32 ready = online_step();
+                    if (ready < 0)
+                    {
+                        runtime_loop_end();
+                        return 0;
+                    }
+                    if (!ready)
+                        break;
                     runtime_logic_begin_step();
                     pad_process_input();
                     state = cur_session;
@@ -303,6 +313,8 @@ static uint32 game_run(void)
             resource_streams_close_race();
             session_prepare_group(2);
             race_setup_release_resources();
+            if (online_active() && cur_session->mode != 5)
+                online_race_end();
             state = cur_session;
             if (((sint8)state->mode) != 5)
                 break;
@@ -337,7 +349,9 @@ void xport_main(void)
         xport_set_exit_code(2);
         return;
     }
-    game_run();
+    if (online_open() > 0)
+        game_run();
+    online_close();
     xport_audio_shutdown();
 }
 
