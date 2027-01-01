@@ -15,8 +15,12 @@ enum
 {
     LAN_PORT = 37853,
     GAME_TAG = 0x52524a01,
-    DELAY = 3,
-    QUEUE_SIZE = 16
+    LAN_DELAY = 3,
+    PERIOD = FIELD_RATE / 10,
+    DELAY = PERIOD - 1,
+    /* Retain both players' windows and the prefix of the oldest retry */
+    QUEUE_SIZE = 3 * PERIOD,
+    EDGE_LIMIT = 64
 };
 
 typedef struct COMMAND
@@ -29,7 +33,8 @@ static struct
 {
     NET_SESSION *session;
     uint32 match, epoch, remote_token, course, family, mode, bikes[2], invalid;
-    uint32 checks[QUEUE_SIZE];
+    uint32 checks[QUEUE_SIZE], spans[QUEUE_SIZE], packets[QUEUE_SIZE];
+    uint32 edges[EDGE_LIMIT], head, pending, sampled, published, previous, remote_buttons;
     NET_LAN *lan;
     NET_PEER *peer;
     uint32 guest, connection, tick, sent, received, pads[2];
@@ -222,19 +227,46 @@ static uint32 checksum(const COMMAND *packet)
     return value;
 }
 
-static void receive(uint32 token, uint32 tick, uint32 buttons, uint32 check)
+/* Cover every state in the run before either player consumes its first input */
+static uint32 run_checksum(uint32 first, uint32 count)
 {
-    /* Ignore duplicates and wait for the missing prefix before applying later inputs */
-    if (token != online.remote_token || tick != online.received + 1)
+    uint32 value = 0;
+    for (uint32 i = 0; i < count; ++i)
+    {
+        value = value * 16777619u ^ checksum(&online.local[(first + i) % QUEUE_SIZE]);
+    }
+    return value;
+}
+
+static void receive(uint32 token, uint32 tick, uint32 input, uint32 check)
+{
+    if (token != online.remote_token || tick <= online.received)
         return;
-    if (buttons > 0xffff || online.received > online.tick + DELAY + 1)
+    uint32 span = input >> 16;
+    uint32 change = input & 0xffff;
+    if (!span || span > PERIOD || span > tick || span > (tick - 1) % PERIOD + 1 || (!change && tick % PERIOD))
     {
         online.invalid = 1;
         return;
     }
-    uint32 slot = online.received++ % QUEUE_SIZE;
-    online.remote[slot].buttons = buttons;
-    online.checks[slot] = check;
+    /* Leave gaps for ordered retransmission */
+    if (tick - span != online.received)
+        return;
+    if (tick > online.tick + DELAY + 2)
+    {
+        online.invalid = 1;
+        return;
+    }
+    uint32 first = online.received % QUEUE_SIZE;
+    online.checks[first] = check;
+    while (online.received < tick)
+    {
+        uint32 slot = online.received++ % QUEUE_SIZE;
+        if (online.received == tick)
+            online.remote_buttons ^= change;
+        online.remote[slot].buttons = online.remote_buttons;
+        online.spans[slot] = slot == first ? span : 0;
+    }
     online.activity = xport_frame();
 }
 
@@ -301,7 +333,7 @@ static void sample(COMMAND *command)
         players[1] = players[0]->motion.paired_rider;
     command->tag = GAME_TAG;
     command->tick = online.tick;
-    command->buttons = online.session ? online.input : PadRead(0) & 0xffff;
+    command->buttons = online.session ? (online.pending ? online.edges[online.head] : online.previous) : PadRead(0) & 0xffff;
     command->mode = cur_session->mode;
     command->race_ticks = cur_session->race_ticks;
     for (uint32 i = 0; i < 2; ++i)
@@ -351,7 +383,34 @@ void online_race_end(void)
 
 static sint32 send_command(const COMMAND *command)
 {
-    return net_session_command_send(online.session, online.remote_token, online.match, command->tick + 1, command->buttons, checksum(command));
+    uint32 packet = online.packets[command->tick % QUEUE_SIZE];
+    uint32 span = packet >> 16;
+    uint32 end = command->tick + 1;
+    return net_session_command_send(online.session, online.remote_token, online.match, end, packet, run_checksum(end - span, span));
+}
+
+static sint32 submit_command(COMMAND *command)
+{
+    uint32 end = command->tick + 1;
+    uint32 change = command->buttons ^ online.previous;
+    uint32 *packet = &online.packets[command->tick % QUEUE_SIZE];
+    *packet = 0;
+    if (change || !(end % PERIOD))
+    {
+        *packet = ((end - online.published) << 16) | change;
+        sint32 result = send_command(command);
+        if (result != NET_OK)
+            return result;
+        online.retry = xport_frame() + FIELD_RATE / 3;
+        online.published = end;
+        online.previous = command->buttons;
+    }
+    if (online.pending)
+    {
+        online.head = (online.head + 1) % EDGE_LIMIT;
+        --online.pending;
+    }
+    return NET_OK;
 }
 
 static void retry_commands(uint64 now)
@@ -365,11 +424,12 @@ static void retry_commands(uint64 now)
         fprintf(online.log, "%u retry after %u received\n", online.tick, online.received);
         fflush(online.log);
     }
-    uint32 first = online.sent > QUEUE_SIZE - 1 ? online.sent - (QUEUE_SIZE - 1) : 0;
+    /* Sending command N requires applying our first N - 1 - DELAY commands */
+    uint32 first = online.received > DELAY + 1 ? online.received - DELAY - 1 : 0;
     for (uint32 tick = first; tick < online.sent; ++tick)
     {
         const COMMAND *command = online.local + tick % QUEUE_SIZE;
-        if (command->tick == tick && send_command(command) != NET_OK)
+        if (command->tick == tick && online.packets[tick % QUEUE_SIZE] && send_command(command) != NET_OK)
             break;
     }
 }
@@ -424,12 +484,21 @@ sint32 online_step(void)
             return continue_alone();
         if (!view->prepared)
             return 0;
-        retry_commands(now);
+        /* Preserve short taps while the current lockstep boundary is blocked */
+        if (online.input != online.sampled)
+        {
+            if (online.pending == EDGE_LIMIT)
+                return continue_alone();
+            online.edges[(online.head + online.pending++) % EDGE_LIMIT] = online.input;
+            online.sampled = online.input;
+        }
+        if (online.sent > online.tick)
+            retry_commands(now);
     }
     if (online.sent == online.tick)
     {
         sample(&online.local[slot]);
-        result = online.session ? send_command(&online.local[slot]) : net_send(online.peer, NET_RELIABLE, &online.local[slot], sizeof(COMMAND));
+        result = online.session ? submit_command(&online.local[slot]) : net_send(online.peer, NET_RELIABLE, &online.local[slot], sizeof(COMMAND));
         if (result == NET_OK)
             ++online.sent;
         else if (result != NET_ERROR_BACKPRESSURE)
@@ -443,7 +512,7 @@ sint32 online_step(void)
         if (event.kind == NET_EVENT_MESSAGE)
         {
             COMMAND packet;
-            if (event.channel != NET_RELIABLE || event.size != sizeof(packet) || online.received > online.tick + DELAY + 1)
+            if (event.channel != NET_RELIABLE || event.size != sizeof(packet) || online.received > online.tick + LAN_DELAY + 1)
                 return report_error("Unexpected LAN message.");
             memcpy(&packet, payload, sizeof(packet));
             if (packet.tag != GAME_TAG || packet.tick != online.received || packet.buttons > 0xffff)
@@ -456,13 +525,15 @@ sint32 online_step(void)
         return continue_alone();
     if (online.sent == online.tick)
         return 0;
-    if (online.tick >= DELAY)
+    uint32 delay = online.session ? DELAY : LAN_DELAY;
+    if (online.tick >= delay)
     {
-        uint32 tick = online.tick - DELAY;
+        uint32 tick = online.tick - delay;
         COMMAND *local = &online.local[tick % QUEUE_SIZE], *remote = &online.remote[tick % QUEUE_SIZE];
         if (online.received <= tick)
             return 0;
-        if (online.session ? checksum(local) != online.checks[tick % QUEUE_SIZE] : local->mode != remote->mode || local->race_ticks != remote->race_ticks || memcmp(local->rider, remote->rider, sizeof(local->rider)))
+        uint32 span = online.spans[tick % QUEUE_SIZE];
+        if (online.session ? (span && run_checksum(tick, span) != online.checks[tick % QUEUE_SIZE]) : local->mode != remote->mode || local->race_ticks != remote->race_ticks || memcmp(local->rider, remote->rider, sizeof(local->rider)))
         {
             if (online.session)
             {

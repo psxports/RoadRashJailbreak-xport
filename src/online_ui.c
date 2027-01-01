@@ -38,7 +38,7 @@ enum
 };
 
 static const uint8 modes[] = {16, 17, 8, 24, 4};
-static const NET_SESSION_CONFIG config = {"rrj", "RJRM", "RJPK", "RJLN", 1, MODES *TRACKS, BIKES, 0x52524a02, 37854, xport_frame, 0, 1};
+static const NET_SESSION_CONFIG config = {"rrj", "RJRM", "RJPK", "RJLN", 4, MODES *TRACKS, BIKES, 0x52524a02, 37854, xport_frame, 0, 1, NET_SESSION_SPARSE};
 static const char keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ";
 
 static struct
